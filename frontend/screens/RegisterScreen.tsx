@@ -1,0 +1,319 @@
+import React, { useState } from "react";
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  Alert,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+} from "react-native";
+import { useNavigation, NavigationProp } from "@react-navigation/native";
+import { registerUser } from "../api/api";
+import LiquidGlass, { liquidGlassWebBlur } from "../components/LiquidGlass";
+
+type RootStackParamList = {
+  Login: undefined;
+  Events: undefined;
+};
+
+export default function RegisterScreen() {
+  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [emailFocused, setEmailFocused] = useState(false);
+  const [usernameFocused, setUsernameFocused] = useState(false);
+  const [passwordFocused, setPasswordFocused] = useState(false);
+
+  const navigation = useNavigation<NavigationProp<RootStackParamList>>();
+
+  const handleRegister = async () => {
+    if (!email || !username || !password) {
+      Alert.alert("Ошибка", "Пожалуйста, заполните все поля.");
+      return;
+    }
+
+    try {
+      setLoading(true);
+      await registerUser(email, username, password);
+      Alert.alert(
+        "Успех",
+        "Регистрация прошла успешно! Теперь вы можете войти."
+      );
+      navigation.navigate("Login");
+    } catch (error: any) {
+      console.error("Ошибка регистрации:", error);
+      Alert.alert(
+        "Ошибка",
+        error.response?.data?.detail || "Произошла ошибка."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
+      <View style={[styles.glow, styles.glowTop]} />
+      <View style={[styles.glow, styles.glowBottom]} />
+      <View style={[styles.glow, styles.glowSide]} />
+
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.headerOutside}>
+          <Text style={styles.title}>РЕГИСТРАЦИЯ</Text>
+          <Text style={styles.subtitle}>Создайте новый аккаунт</Text>
+        </View>
+
+        {/* Apple liquid glass block */}
+        <LiquidGlass style={styles.liquidGlass} intensity={40}>
+
+          <TextInput
+            style={[
+              styles.input,
+              liquidGlassWebBlur(18) as any,
+              emailFocused && styles.inputFocused,
+            ]}
+            placeholder="Email"
+            placeholderTextColor="#6f8ca3"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            onFocus={() => setEmailFocused(true)}
+            onBlur={() => setEmailFocused(false)}
+          />
+
+          <TextInput
+            style={[
+              styles.input,
+              liquidGlassWebBlur(18) as any,
+              usernameFocused && styles.inputFocused,
+            ]}
+            placeholder="Имя пользователя"
+            placeholderTextColor="#6f8ca3"
+            value={username}
+            onChangeText={setUsername}
+            autoCapitalize="none"
+            autoCorrect={false}
+            onFocus={() => setUsernameFocused(true)}
+            onBlur={() => setUsernameFocused(false)}
+          />
+
+          <TextInput
+            style={[
+              styles.input,
+              liquidGlassWebBlur(18) as any,
+              passwordFocused && styles.inputFocused,
+            ]}
+            placeholder="Пароль"
+            placeholderTextColor="#6f8ca3"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            onFocus={() => setPasswordFocused(true)}
+            onBlur={() => setPasswordFocused(false)}
+          />
+
+          <TouchableOpacity
+            style={[
+              styles.registerButton,
+              loading && styles.registerButtonDisabled,
+            ]}
+            onPress={handleRegister}
+            disabled={loading}
+            activeOpacity={0.85}
+          >
+            {loading ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.registerButtonText}>
+                Зарегистрироваться
+              </Text>
+            )}
+          </TouchableOpacity>
+
+          <View style={styles.loginContainer}>
+            <Text style={styles.loginText}>Уже есть аккаунт? </Text>
+            <TouchableOpacity
+              onPress={() => navigation.navigate("Login")}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.loginLink}>Войти</Text>
+            </TouchableOpacity>
+          </View>
+        </LiquidGlass>
+
+        <View style={styles.footer}>
+          <Text style={styles.footerText}>
+            Регистрируясь, вы соглашаетесь с условиями{"\n"}
+            использования и политикой конфиденциальности
+          </Text>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: "#eaf3ff",
+  },
+  glow: {
+    position: "absolute",
+    borderRadius: 200,
+    opacity: 0.55,
+  },
+  glowTop: {
+    top: -120,
+    left: -100,
+    width: 320,
+    height: 320,
+    backgroundColor: "#9cd3ff",
+  },
+  glowBottom: {
+    right: -110,
+    bottom: -120,
+    width: 360,
+    height: 360,
+    backgroundColor: "#bcd9ff",
+  },
+  glowSide: {
+    left: -80,
+    bottom: 120,
+    width: 220,
+    height: 220,
+    backgroundColor: "#cfeaff",
+    opacity: 0.5,
+  },
+
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingHorizontal: 22,
+    paddingTop: 40,
+    paddingBottom: 40,
+  },
+
+  headerOutside: {
+    alignItems: "flex-start",
+    paddingHorizontal: 6,
+    marginTop: 8,
+    marginBottom: 22,
+  },
+  title: {
+    fontSize: 32,
+    fontWeight: "900",
+    color: "#0b3a5b",
+    letterSpacing: 1.4,
+    marginBottom: 6,
+  },
+  subtitle: {
+    fontSize: 15,
+    color: "#3d6f91",
+  },
+
+  liquidGlass: {
+    borderRadius: 36,
+    paddingHorizontal: 22,
+    paddingTop: 22,
+    paddingBottom: 22,
+    backgroundColor: "rgba(255,255,255,0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.55)",
+    shadowColor: "#3a8fd5",
+    shadowOffset: { width: 0, height: 22 },
+    shadowOpacity: 0.18,
+    shadowRadius: 38,
+    elevation: 10,
+    overflow: "hidden",
+  },
+  input: {
+    backgroundColor: "rgba(255,255,255,0.32)",
+    borderRadius: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 15,
+    fontSize: 17,
+    color: "#082f49",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.55)",
+    marginBottom: 14,
+    shadowColor: "#5aa9e6",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.1,
+    shadowRadius: 14,
+    elevation: 1,
+  },
+  inputFocused: {
+    borderColor: "#6ec6ff",
+    backgroundColor: "rgba(255,255,255,0.5)",
+    shadowOpacity: 0.18,
+    shadowRadius: 18,
+    elevation: 2,
+  },
+
+  registerButton: {
+    backgroundColor: "#168bd6",
+    borderRadius: 20,
+    paddingVertical: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 6,
+    shadowColor: "#168bd6",
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.28,
+    shadowRadius: 18,
+    elevation: 6,
+    minHeight: 56,
+  },
+  registerButtonDisabled: {
+    backgroundColor: "#9cc9e6",
+    shadowOpacity: 0.1,
+  },
+  registerButtonText: {
+    color: "#fff",
+    fontSize: 17,
+    fontWeight: "800",
+  },
+
+  loginContainer: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: 18,
+  },
+  loginText: {
+    fontSize: 15,
+    color: "#3d6f91",
+  },
+  loginLink: {
+    fontSize: 15,
+    color: "#168bd6",
+    fontWeight: "800",
+  },
+
+  footer: {
+    marginTop: 28,
+    alignItems: "center",
+  },
+  footerText: {
+    fontSize: 13,
+    color: "#5d8199",
+    textAlign: "center",
+    lineHeight: 18,
+  },
+});

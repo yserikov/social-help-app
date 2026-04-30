@@ -1,0 +1,283 @@
+import axios from "axios";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+export const API_URL = process.env.EXPO_PUBLIC_API_URL || "http://10.0.2.2:8000/";
+
+// helper: полный url
+const apiUrl = (path) => {
+  const base = API_URL.replace(/\/+$/, "");
+  const p = path.startsWith("/") ? path : `/${path}`;
+  return `${base}${p}`;
+};
+
+/**
+ * REQUEST interceptor — всегда подставляет актуальный access_token из AsyncStorage.
+ * Это полезно для большинства запросов.
+ */
+axios.interceptors.request.use(async (config) => {
+  const token = await AsyncStorage.getItem("token");
+  config.headers = { ...(config.headers || {}) };
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+let isRefreshing = false;
+let refreshQueue = [];
+
+const resolveQueue = (newToken) => {
+  refreshQueue.forEach((cb) => cb(newToken));
+  refreshQueue = [];
+};
+
+/**
+ * RESPONSE interceptor — auto refresh на 401 + повтор запроса.
+ */
+axios.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const originalRequest = error.config;
+
+    if (error.response?.status !== 401 || originalRequest?._retry) {
+      return Promise.reject(error);
+    }
+
+    originalRequest._retry = true;
+
+    // если refresh уже идёт — ждём
+    if (isRefreshing) {
+      return new Promise((resolve) => {
+        refreshQueue.push((token) => {
+          originalRequest.headers = { ...(originalRequest.headers || {}), Authorization: `Bearer ${token}` };
+          resolve(axios(originalRequest));
+        });
+      });
+    }
+
+    isRefreshing = true;
+
+    try {
+      const refreshToken = await AsyncStorage.getItem("refresh_token");
+      if (!refreshToken) {
+        await logoutUser();
+        return Promise.reject(error);
+      }
+
+      const resp = await axios.post(
+        apiUrl("/auth/refresh"),
+        { refresh_token: refreshToken },
+        { headers: { "Content-Type": "application/json" } }
+      );
+
+      const newAccess = resp.data?.access_token;
+      if (!newAccess) throw new Error("Refresh did not return access_token");
+
+      await AsyncStorage.setItem("token", newAccess);
+
+      // обновляем дефолтный заголовок
+      axios.defaults.headers.common.Authorization = `Bearer ${newAccess}`;
+
+      // будим очередь
+      resolveQueue(newAccess);
+
+      // повторяем исходный запрос уже с новым токеном
+      originalRequest.headers = { ...(originalRequest.headers || {}), Authorization: `Bearer ${newAccess}` };
+      return axios(originalRequest);
+    } catch (refreshError) {
+      await logoutUser();
+      return Promise.reject(refreshError);
+    } finally {
+      isRefreshing = false;
+    }
+  }
+);
+
+// -------- AUTH --------
+
+export const registerUser = async (email, username, password) => {
+  const response = await axios.post(apiUrl("/auth/register"), { email, password, username });
+  return response.data;
+};
+
+export const loginUser = async (email, password) => {
+  const response = await axios.post(
+    apiUrl("/auth/token"),
+    { email, password },
+    { headers: { "Content-Type": "application/json" } }
+  );
+
+  const { access_token, refresh_token } = response.data;
+
+  await AsyncStorage.setItem("token", access_token);
+  await AsyncStorage.setItem("refresh_token", refresh_token || "");
+
+  // всегда Bearer
+  axios.defaults.headers.common.Authorization = `Bearer ${access_token}`;
+
+  return response.data;
+};
+
+export const logoutUser = async () => {
+  await AsyncStorage.multiRemove(["token", "refresh_token"]);
+  delete axios.defaults.headers.common.Authorization;
+};
+
+// -------- EVENTS --------
+
+export const getEvents = async ({
+  search = "",
+  date_filter = "all",
+  offset = 0,
+  limit = 20,
+}) => {
+  const response = await axios.get(apiUrl("/events/"), {
+    params: { search, date_filter, offset, limit },
+  });
+  return response.data;
+};
+
+export const getRecommendedEvents = async ({ offset = 0, limit = 20 } = {}) => {
+  const response = await axios.get(apiUrl("/events/recommended"), {
+    params: { offset, limit },
+  });
+  return response.data; // ожидаем { events: [], total: number }
+};
+
+export const createEvent = async (eventData) => {
+  let response;
+  if (eventData instanceof FormData) {
+    response = await axios.post(apiUrl("/events/"), eventData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  } else {
+    response = await axios.post(apiUrl("/events/"), eventData);
+  }
+  return response.data;
+};
+
+// -------- USER --------
+
+export const getProfile = async () => {
+  const { data } = await axios.get(apiUrl("/users/me/"));
+  return data;
+};
+
+export const getUserById = async (userId) => {
+  const { data } = await axios.get(apiUrl(`/users/${userId}`));
+  return data;
+};
+
+export const updateAvatar = async (avatarLink) => {
+  const { data } = await axios.patch(apiUrl("/users/me/avatar/"), { avatar_link: avatarLink });
+  return data;
+};
+
+export const getRespondedEvents = async () => {
+  const { data } = await axios.get(apiUrl("/users/me/responded/"));
+  return data;
+};
+
+export const respondToEvent = async (eventId) => {
+  const { data } = await axios.post(apiUrl(`/events/${eventId}/respond/`), {});
+  return data;
+};
+
+export const unrespondFromEvent = async (eventId) => {
+  const { data } = await axios.delete(apiUrl(`/events/${eventId}/respond/`));
+  return data;
+};
+
+// -------- FAVORITES --------
+
+export const getFavorites = () => axios.get(apiUrl("/users/me/favorites/")).then((r) => r.data);
+export const addFavorite = (id) => axios.post(apiUrl(`/events/${id}/favorite/`)).then((r) => r.data);
+export const removeFavorite = (id) => axios.delete(apiUrl(`/events/${id}/favorite/`));
+
+// -------- JOIN REQUESTS / NOTIFICATIONS --------
+
+/**
+ * ✅ ВАЖНО: здесь мы передаём token явно (страховка),
+ * чтобы Authorization точно был в запросе.
+ */
+export const createJoinRequest = async (eventId, token) => {
+  const res = await axios.post(
+    apiUrl(`/events/${eventId}/join-requests`),
+    {},
+    {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    }
+  );
+  return res.data;
+};
+
+
+export const getNotifications = async () => {
+  const res = await axios.get(apiUrl("/notifications"));
+  return res.data;
+};
+
+export const acceptJoinRequest = async (requestId) => {
+  const { data } = await axios.post(apiUrl(`/join-requests/${requestId}/accept`));
+  return data;
+};
+
+export const declineJoinRequest = async (requestId) => {
+  const { data } = await axios.post(apiUrl(`/join-requests/${requestId}/decline`));
+  return data;
+};
+
+
+export const getChats = async () => {
+  try {
+    const response = await axios.get(apiUrl("/chats"));
+    return response.data;  // Возвращаем список чатов
+  } catch (error) {
+    console.error("Ошибка при загрузке чатов:", error);
+    throw error;
+  }
+};
+
+export const getChatMessages = async (chatId) => {
+  const res = await axios.get(apiUrl(`/chats/${chatId}/messages`));
+  return res.data;
+};
+
+export const sendMessageToChat = async (chatId, message) => {
+  const res = await axios.post(apiUrl(`/chats/${chatId}/messages`), { text: message });
+  return res.data;
+};
+
+export const getInterests = async () => {
+  const { data } = await axios.get(apiUrl("/interests/"));
+  // ожидаем: [{ id, name, description?, img_link? }, ...]
+  return data;
+};
+
+// 2) получить интересы текущего пользователя
+export const getMyInterests = async () => {
+  const { data } = await axios.get(apiUrl("/users/me/interests/"));
+  // ожидаем: { interests: [1,2,3] }
+  return data?.interests || [];
+};
+
+// 3) сохранить интересы текущего пользователя
+export const setMyInterests = async (interestIds) => {
+  const { data } = await axios.put(apiUrl("/users/me/interests/"), {
+    interests: interestIds,
+  });
+  // ожидаем: { interests: [1,2,3] }
+  return data;
+};
+
+
+// ✅ зафиксировать просмотр события (для рекомендаций)
+export const markEventViewed = async (eventId) => {
+  // interceptor сам подставит Authorization: Bearer ...
+  const res = await axios.post(apiUrl(`/events/${eventId}/view`), {});
+  return res.status; // ожидаем 204
+};
+
+// (опционально) получить событие по id (если хочешь обновлять детали)
+export const getEventById = async (eventId) => {
+  const { data } = await axios.get(apiUrl(`/events/${eventId}/`));
+  return data;
+};

@@ -23,6 +23,17 @@ def create_request(
     return req
 
 
+@router.delete("/events/{event_id}/join-requests", response_model=schemas.JoinRequestOut)
+def withdraw_my_join_request(
+    event_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return crud.withdraw_my_pending_join_request(
+        db, event_id=event_id, requester_id=current_user.id
+    )
+
+
 @router.post("/join-requests/{request_id}/accept", response_model=schemas.JoinRequestOut)
 def accept_request(
     request_id: int,

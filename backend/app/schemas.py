@@ -119,6 +119,12 @@ class JoinRequestOut(BaseModel):
         from_attributes = True
 
 
+class PendingJoinEventIds(BaseModel):
+    """События, на которые текущий пользователь отправил заявку (статус pending)."""
+
+    event_ids: List[int]
+
+
 class NotificationOut(BaseModel):
     id: int
     user_id: int

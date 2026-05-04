@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useAppTheme, type AppTheme } from '../theme/AppThemeContext';
 import {
   View,
   Text,
@@ -11,6 +12,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import Icon, { Icons } from '../components/Icons';
+import ScreenBackground from '../components/ScreenBackground';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
@@ -19,10 +21,12 @@ import { StackNavigationProp } from '@react-navigation/stack';
 import {
   getRecommendedEvents,
   getRespondedEvents,
+  getPendingJoinEventIds,
   getFavorites,
   addFavorite,
   removeFavorite,
   createJoinRequest,
+  withdrawJoinRequest,
   API_URL,
 } from '../api/api';
 
@@ -56,6 +60,8 @@ const buildImageUrl = (img?: string) => {
 
 export default function RecommendedScreen() {
   const navigation = useNavigation<NavigationProp>();
+  const theme = useAppTheme();
+  const styles = useMemo(() => createRecommendedStyles(theme), [theme.themeId]);
 
   const [events, setEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,15 +73,17 @@ export default function RecommendedScreen() {
 
   const loadData = async () => {
     try {
-      const [data, resp, favs] = await Promise.all([
+      const [data, resp, favs, pendingIds] = await Promise.all([
         getRecommendedEvents({ offset: 0, limit: 30 }),
         getRespondedEvents(),
         getFavorites(),
+        getPendingJoinEventIds(),
       ]);
 
       setEvents(data?.events || []);
       setRespondedSet(new Set((resp || []).map((e: any) => e.id)));
       setFavoriteSet(new Set((favs || []).map((e: any) => e.id)));
+      setPendingSet(new Set(pendingIds || []));
     } catch (err) {
       console.error(err);
       Alert.alert('Ошибка', 'Не удалось загрузить рекомендации');
@@ -124,14 +132,20 @@ export default function RecommendedScreen() {
         Alert.alert('Вы уже участник', 'Вы уже приняты в это событие');
         return;
       }
-      if (pendingSet.has(eventId)) {
-        Alert.alert('Заявка уже отправлена', 'Ожидайте решения создателя');
-        return;
-      }
 
       const token = await AsyncStorage.getItem('token');
       if (!token) {
         Alert.alert('Ошибка', 'Токен не найден. Войдите заново.');
+        return;
+      }
+
+      if (pendingSet.has(eventId)) {
+        await withdrawJoinRequest(eventId, token);
+        setPendingSet((prev) => {
+          const s = new Set(prev);
+          s.delete(eventId);
+          return s;
+        });
         return;
       }
 
@@ -146,7 +160,8 @@ export default function RecommendedScreen() {
       Alert.alert('Заявка отправлена', 'Создателю события отправлено уведомление');
     } catch (e: any) {
       console.error(e);
-      Alert.alert('Ошибка', 'Не удалось отправить заявку');
+      const msg = pendingSet.has(eventId) ? 'Не удалось отозвать заявку' : 'Не удалось отправить заявку';
+      Alert.alert('Ошибка', msg);
     }
   };
 
@@ -162,7 +177,6 @@ export default function RecommendedScreen() {
     const uri = buildImageUrl(item.img_link);
 
     const buttonText = responded ? 'Участник' : pending ? 'Отправлено' : 'Откликнуться';
-    const buttonDisabled = responded || pending;
 
     return (
       <TouchableOpacity style={styles.card} onPress={() => openEventDetail(item)} activeOpacity={0.7}>
@@ -178,7 +192,7 @@ export default function RecommendedScreen() {
         >
           <MaterialCommunityIcons
             name={favorited ? 'heart' : 'heart-outline'}
-            color={favorited ? '#ff3b30' : '#fff'}
+            color={favorited ? theme.colors.danger : theme.colors.textPrimary}
             size={24}
           />
         </TouchableOpacity>
@@ -192,13 +206,13 @@ export default function RecommendedScreen() {
 
           {item.address && (
             <View style={styles.locationRow}>
-              <Icon type={Icons.Feather} name="map-pin" color="#8e8e93" size={12} />
+              <Icon type={Icons.Feather} name="map-pin" color={theme.colors.textMuted} size={12} />
               <Text style={styles.locationText} numberOfLines={1}>{item.address}</Text>
             </View>
           )}
 
           <View style={styles.dateRow}>
-            <Icon type={Icons.Feather} name="calendar" color="#007bff" size={12} />
+            <Icon type={Icons.Feather} name="calendar" color={theme.colors.accent} size={12} />
             <Text style={styles.dateText}>
               {new Date(item.date_time).toLocaleString('ru-RU', {
                 day: 'numeric',
@@ -212,16 +226,27 @@ export default function RecommendedScreen() {
           <TouchableOpacity
             style={[
               styles.joinButton,
-              buttonDisabled ? styles.joinButtonDisabled : styles.joinButtonActive,
+              responded
+                ? styles.joinButtonDisabled
+                : pending
+                  ? styles.joinButtonDisabled
+                  : styles.joinButtonActive,
             ]}
             onPress={(e) => {
               e.stopPropagation();
-              if (!buttonDisabled) handleJoinRequest(item.id);
+              if (!responded) handleJoinRequest(item.id);
             }}
             activeOpacity={0.7}
-            disabled={buttonDisabled}
+            disabled={responded}
           >
-            <Text style={styles.joinButtonText}>{buttonText}</Text>
+            <Text
+              style={[
+                styles.joinButtonText,
+                (responded || pending) && styles.joinButtonTextDisabled,
+              ]}
+            >
+              {buttonText}
+            </Text>
           </TouchableOpacity>
         </View>
       </TouchableOpacity>
@@ -230,18 +255,17 @@ export default function RecommendedScreen() {
 
   if (loading && events.length === 0) {
     return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator size="large" color="#007bff" />
-      </View>
+      <ScreenBackground>
+        <View style={[styles.shell, { justifyContent: 'center', alignItems: 'center' }]}>
+          <ActivityIndicator size="large" color={theme.colors.accent} />
+        </View>
+      </ScreenBackground>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <View style={[styles.bgBlob, styles.bgBlobBlue]} />
-      <View style={[styles.bgBlob, styles.bgBlobPink]} />
-      <View style={[styles.bgBlob, styles.bgBlobPeach]} />
-
+    <ScreenBackground>
+      <View style={styles.shell}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <TouchableOpacity
@@ -249,7 +273,7 @@ export default function RecommendedScreen() {
             style={styles.headerIconButton}
             activeOpacity={0.7}
           >
-            <Icon type={Icons.Feather} name="chevron-left" color="#0b3a5b" size={22} />
+            <Icon type={Icons.Feather} name="chevron-left" color={theme.colors.textPrimary} size={22} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Рекомендации</Text>
         </View>
@@ -265,6 +289,7 @@ export default function RecommendedScreen() {
       )}
 
       <FlatList
+        style={styles.listFlex}
         data={events}
         keyExtractor={(it) => it.id.toString()}
         renderItem={renderItem}
@@ -273,7 +298,7 @@ export default function RecommendedScreen() {
         contentContainerStyle={[styles.list, events.length === 0 && styles.listEmpty]}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#007bff" />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.accent} />
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
@@ -287,40 +312,15 @@ export default function RecommendedScreen() {
           </View>
         }
       />
-    </View>
+      </View>
+    </ScreenBackground>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#eaf3ff', overflow: 'hidden' },
-
-  bgBlob: {
-    position: 'absolute',
-    borderRadius: 999,
-    opacity: 0.55,
-  },
-  bgBlobBlue: {
-    width: 320,
-    height: 320,
-    top: -120,
-    left: -100,
-    backgroundColor: '#9cd3ff',
-  },
-  bgBlobPink: {
-    width: 360,
-    height: 360,
-    right: -110,
-    bottom: -120,
-    backgroundColor: '#bcd9ff',
-  },
-  bgBlobPeach: {
-    width: 220,
-    height: 220,
-    left: -80,
-    bottom: 120,
-    backgroundColor: '#cfeaff',
-    opacity: 0.5,
-  },
+function createRecommendedStyles(theme: AppTheme) {
+  const { colors } = theme;
+  return StyleSheet.create({
+  shell: { flex: 1, minHeight: 0, overflow: 'hidden' },
 
   header: {
     flexDirection: 'row',
@@ -330,7 +330,7 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 6,
   },
-  headerTitle: { fontSize: 25, fontWeight: '800', color: '#0b3a5b' },
+  headerTitle: { fontSize: 25, fontWeight: '800', color: colors.textPrimary },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -346,9 +346,9 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: colors.cardGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.55)',
+    borderColor: colors.borderGlassSoft,
     marginRight: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
@@ -362,24 +362,25 @@ const styles = StyleSheet.create({
     marginTop: 10,
     marginBottom: 2,
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: colors.cardGlassMid,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.58)',
+    borderColor: colors.borderGlass,
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  counterText: { fontSize: 12, color: '#4f7c98', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: '600' },
+  counterText: { fontSize: 12, color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: '600' },
 
-  list: { paddingHorizontal: 12, paddingBottom: 20, paddingTop: 8 },
+  listFlex: { flex: 1 },
+  list: { paddingHorizontal: 12, paddingBottom: 120, paddingTop: 8 },
   listEmpty: { flexGrow: 1, justifyContent: 'center' },
   row: { justifyContent: 'space-between' },
 
   card: {
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: colors.cardGlass,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
     overflow: 'hidden',
     width: '48%',
     marginBottom: 12,
@@ -389,48 +390,45 @@ const styles = StyleSheet.create({
     shadowRadius: 22,
     elevation: 4,
   },
-  image: { width: '100%', height: 120, backgroundColor: '#e5e5ea' },
+  image: { width: '100%', height: 120, backgroundColor: colors.imagePlaceholder },
 
   favoriteBtn: {
     position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    top: 4,
+    right: 4,
+    padding: 6,
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 10,
   },
 
   cardContent: { padding: 12 },
-  title: { fontSize: 16, fontWeight: '700', color: '#0b3a5b', marginBottom: 6, lineHeight: 20 },
-  desc: { fontSize: 13, color: '#4f7c98', marginBottom: 8, lineHeight: 18 },
+  title: { fontSize: 16, fontWeight: '700', color: colors.textPrimary, marginBottom: 6, lineHeight: 20 },
+  desc: { fontSize: 13, color: colors.textSecondary, marginBottom: 8, lineHeight: 18 },
 
   locationRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
-  locationText: { fontSize: 12, color: '#4f7c98', marginLeft: 4, flex: 1 },
+  locationText: { fontSize: 12, color: colors.textSecondary, marginLeft: 4, flex: 1 },
 
   dateRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-  dateText: { fontSize: 12, color: '#007bff', marginLeft: 4, fontWeight: '500' },
+  dateText: { fontSize: 12, color: colors.accent, marginLeft: 4, fontWeight: '500' },
 
   joinButton: { paddingVertical: 8, borderRadius: 12, alignItems: 'center' },
-  joinButtonActive: { backgroundColor: '#168bd6' },
-  joinButtonDisabled: { backgroundColor: 'rgba(203, 223, 238, 0.95)' },
-  joinButtonText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  joinButtonActive: { backgroundColor: colors.accentDeep },
+  joinButtonDisabled: { backgroundColor: colors.cardGlassStrong },
+  joinButtonText: { color: colors.textOnAccent, fontSize: 14, fontWeight: '600' },
+  joinButtonTextDisabled: { color: colors.textSecondary },
 
   emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40 },
   emptyIconContainer: {
     width: 100, height: 100, borderRadius: 50,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: colors.cardGlassStrong,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.55)',
+    borderColor: colors.borderGlassSoft,
     justifyContent: 'center', alignItems: 'center',
     marginBottom: 20,
   },
   emptyIcon: { fontSize: 48 },
-  emptyTitle: { fontSize: 24, fontWeight: '700', color: '#0b3a5b', marginBottom: 8 },
-  emptyText: { fontSize: 15, color: '#4f7c98', textAlign: 'center' },
+  emptyTitle: { fontSize: 24, fontWeight: '700', color: colors.textPrimary, marginBottom: 8 },
+  emptyText: { fontSize: 15, color: colors.textSecondary, textAlign: 'center' },
 });
+}

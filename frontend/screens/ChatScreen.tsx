@@ -15,7 +15,9 @@ import {
 } from 'react-native';
 
 import Icon, { Icons } from '../components/Icons';
+import ScreenBackground from '../components/ScreenBackground';
 import { getChats, getChatMessages, sendMessageToChat, getProfile } from '../api/api';
+import { useAppTheme, type AppTheme } from '../theme/AppThemeContext';
 
 type Chat = {
   id: number;
@@ -37,6 +39,8 @@ type Message = {
 };
 
 const ChatScreen = () => {
+  const theme = useAppTheme();
+  const styles = useMemo(() => createChatStyles(theme), [theme.themeId]);
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
   const [chats, setChats] = useState<Chat[]>([]);
   const [chatsLoading, setChatsLoading] = useState<boolean>(true);
@@ -161,27 +165,28 @@ const ChatScreen = () => {
 
   if (!isChatOpened) {
     return (
-      <SafeAreaView style={styles.container}>
-        <View style={[styles.bgBlob, styles.bgBlobBlue]} />
-        <View style={[styles.bgBlob, styles.bgBlobPink]} />
-        <View style={[styles.bgBlob, styles.bgBlobPeach]} />
-
+      <SafeAreaView style={styles.safe}>
+        <ScreenBackground>
+          <View style={styles.shell}>
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Чаты</Text>
           <View style={styles.headerActions} />
         </View>
         {chatsLoading ? (
-          <ActivityIndicator style={{ flex: 1 }} size="large" color="#007bff" />
+          <ActivityIndicator style={{ flex: 1 }} size="large" color={theme.colors.accent} />
         ) : (
           <FlatList
+            style={styles.listFlex}
             data={Array.isArray(chats) ? chats : []}
             keyExtractor={(item) => String(item.id)}
             renderItem={renderChatItem}
-            contentContainerStyle={chats.length ? undefined : styles.emptyContainer}
+            contentContainerStyle={
+              chats.length ? styles.chatDirectoryListContent : styles.emptyContainer
+            }
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
                 <View style={styles.emptyIconContainer}>
-                  <Icon type={Icons.Feather} name="message-circle" color="#6ea7cf" size={52} />
+                  <Icon type={Icons.Feather} name="message-circle" color={theme.colors.accent} size={52} />
                 </View>
                 <Text style={styles.emptyTitle}>Нет чатов</Text>
                 <Text style={styles.emptyText}>Когда появятся, они будут здесь</Text>
@@ -189,16 +194,16 @@ const ChatScreen = () => {
             }
           />
         )}
+          </View>
+        </ScreenBackground>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={[styles.bgBlob, styles.bgBlobBlue]} />
-      <View style={[styles.bgBlob, styles.bgBlobPink]} />
-      <View style={[styles.bgBlob, styles.bgBlobPeach]} />
-
+    <SafeAreaView style={styles.safe}>
+      <ScreenBackground>
+        <View style={styles.shell}>
       <View style={styles.chatHeader}>
         <TouchableOpacity onPress={goBackToChats} style={styles.headerIconButton} activeOpacity={0.7}>
           <Text style={styles.backArrow}>←</Text>
@@ -212,7 +217,7 @@ const ChatScreen = () => {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={styles.messagesBackground}>
           {messagesLoading ? (
-            <ActivityIndicator style={{ flex: 1 }} size="large" color="#007bff" />
+            <ActivityIndicator style={{ flex: 1 }} size="large" color={theme.colors.accent} />
           ) : (
             <FlatList
               ref={listRef}
@@ -224,7 +229,7 @@ const ChatScreen = () => {
               ListEmptyComponent={
                 <View style={styles.emptyMessagesContainer}>
                   <View style={styles.emptyIconContainer}>
-                    <Icon type={Icons.Feather} name="message-square" color="#6ea7cf" size={44} />
+                    <Icon type={Icons.Feather} name="message-square" color={theme.colors.accent} size={44} />
                   </View>
                   <Text style={styles.emptyText}>Сообщений пока нет</Text>
                 </View>
@@ -240,7 +245,7 @@ const ChatScreen = () => {
               value={newMessage}
               onChangeText={setNewMessage}
               placeholder="Сообщение"
-              placeholderTextColor="#999"
+              placeholderTextColor={theme.colors.textMuted}
               multiline
               maxLength={1000}
             />
@@ -255,44 +260,26 @@ const ChatScreen = () => {
           </View>
         </View>
       </KeyboardAvoidingView>
+        </View>
+      </ScreenBackground>
     </SafeAreaView>
   );
 };
 
 export default ChatScreen;
 
-const styles = StyleSheet.create({
-  container: {
+function createChatStyles(theme: AppTheme) {
+  const { colors } = theme;
+  return StyleSheet.create({
+  safe: {
     flex: 1,
-    backgroundColor: '#eaf3ff',
+    minHeight: 0,
+    backgroundColor: 'transparent',
+  },
+  shell: {
+    flex: 1,
+    minHeight: 0,
     overflow: 'hidden',
-  },
-  bgBlob: {
-    position: 'absolute',
-    borderRadius: 999,
-    opacity: 0.55,
-  },
-  bgBlobBlue: {
-    width: 320,
-    height: 320,
-    top: -120,
-    left: -100,
-    backgroundColor: '#9cd3ff',
-  },
-  bgBlobPink: {
-    width: 360,
-    height: 360,
-    right: -110,
-    bottom: -120,
-    backgroundColor: '#bcd9ff',
-  },
-  bgBlobPeach: {
-    width: 220,
-    height: 220,
-    left: -80,
-    bottom: 120,
-    backgroundColor: '#cfeaff',
-    opacity: 0.5,
   },
 
   // Header для списка чатов
@@ -307,7 +294,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 25,
     fontWeight: '800',
-    color: '#0b3a5b',
+    color: colors.textPrimary,
   },
   headerActions: {
     flexDirection: 'row',
@@ -319,9 +306,9 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: colors.cardGlassMid,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.55)',
+    borderColor: colors.borderGlassSoft,
     marginLeft: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
@@ -338,23 +325,23 @@ const styles = StyleSheet.create({
     marginHorizontal: 14,
     marginBottom: 10,
     borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: colors.cardGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
   },
   chatAvatar: {
     width: 50,
     height: 50,
     borderRadius: 25,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: colors.cardGlassStrong,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
   },
   chatAvatarText: {
-    color: '#0b3a5b',
+    color: colors.textPrimary,
     fontSize: 20,
     fontWeight: '600',
   },
@@ -364,12 +351,12 @@ const styles = StyleSheet.create({
   chatTitle: { 
     fontSize: 17, 
     fontWeight: '600', 
-    color: '#0b3a5b',
+    color: colors.textPrimary,
     marginBottom: 2,
   },
   chatSub: {
     fontSize: 15,
-    color: '#4f7c98'
+    color: colors.textSecondary,
   },
 
   // Header чата
@@ -387,19 +374,19 @@ const styles = StyleSheet.create({
   },
   backArrow: {
     fontSize: 22,
-    color: '#0b3a5b',
+    color: colors.textPrimary,
     fontWeight: '500',
     lineHeight: 24,
   },
   chatHeaderAvatarText: {
-    color: '#0b3a5b',
+    color: colors.textPrimary,
     fontSize: 16,
     fontWeight: '600',
   },
   chatHeaderTitle: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#0b3a5b',
+    color: colors.textPrimary,
     flex: 1,
     marginHorizontal: 8,
   },
@@ -410,9 +397,19 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     marginTop: 10,
   },
-  messagesList: { 
+  listFlex: {
+    flex: 1,
+  },
+  /** Список чатов: отступ снизу под таб-бар */
+  chatDirectoryListContent: {
+    paddingBottom: 110,
+    flexGrow: 1,
+  },
+  /** inverted — paddingTop даёт зазор у нижнего края (над полем ввода и таб-баром) */
+  messagesList: {
     paddingHorizontal: 8,
-    paddingVertical: 12,
+    paddingBottom: 12,
+    paddingTop: 88,
   },
 
   // Сообщения
@@ -433,14 +430,14 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   bubbleOther: {
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: colors.cardGlassStrong,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.58)',
+    borderColor: colors.borderGlass,
     borderBottomLeftRadius: 4,
     alignSelf: 'flex-start',
   },
   bubbleMy: {
-    backgroundColor: 'rgba(22,139,214,0.92)',
+    backgroundColor: colors.accentDeep,
     borderBottomRightRadius: 4,
     alignSelf: 'flex-end',
   },
@@ -448,20 +445,20 @@ const styles = StyleSheet.create({
   messageUsername: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#007bff',
+    color: colors.accent,
     marginBottom: 2,
   },
   messageText: { 
     fontSize: 16, 
-    color: '#0b3a5b',
+    color: colors.textPrimary,
     lineHeight: 20,
   },
   messageTextMy: {
-    color: '#fff',
+    color: colors.textOnAccent,
   },
   messageTime: { 
     fontSize: 12, 
-    color: '#4f7c98',
+    color: colors.textSecondary,
     marginTop: 4,
     alignSelf: 'flex-end',
   },
@@ -474,9 +471,9 @@ const styles = StyleSheet.create({
     marginHorizontal: 14,
     marginTop: 6,
     marginBottom: 10,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: colors.cardGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
     borderRadius: 20,
     paddingHorizontal: 8,
     paddingVertical: 8,
@@ -492,24 +489,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: colors.cardGlassMid,
     fontSize: 16,
-    color: '#0b3a5b',
+    color: colors.textPrimary,
   },
   sendBtn: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#007bff',
+    backgroundColor: colors.accent,
     justifyContent: 'center',
     alignItems: 'center',
     marginLeft: 8,
   },
   sendBtnDisabled: {
-    backgroundColor: '#c7c7cc',
+    backgroundColor: colors.textMuted,
   },
   sendText: { 
-    color: '#fff', 
+    color: colors.textOnAccent, 
     fontSize: 20,
     fontWeight: '600',
   },
@@ -531,9 +528,9 @@ const styles = StyleSheet.create({
     width: 100,
     height: 100,
     borderRadius: 50,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: colors.cardGlassStrong,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.55)',
+    borderColor: colors.borderGlassSoft,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 20,
@@ -541,12 +538,13 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#0b3a5b',
+    color: colors.textPrimary,
     marginBottom: 8,
   },
   emptyText: {
-    color: '#4f7c98',
+    color: colors.textSecondary,
     fontSize: 15,
     textAlign: 'center',
   },
 });
+}

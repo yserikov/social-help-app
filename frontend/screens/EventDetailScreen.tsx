@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ScrollView,
   View,
@@ -9,17 +9,23 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import type { RouteProp, NavigationProp } from '@react-navigation/native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import Icon, { Icons } from '../components/Icons';
 
+import ScreenBackground from '../components/ScreenBackground';
+import { StackGlassHeader } from '../components/StackGlassHeader';
+import { useAppTheme, type AppTheme } from '../theme/AppThemeContext';
 import {
   API_URL,
   getFavorites,
   addFavorite,
   removeFavorite,
   getRespondedEvents,
+  getPendingJoinEventIds,
+  withdrawJoinRequest,
   respondToEvent,
   unrespondFromEvent,
   getInterests,
@@ -55,7 +61,7 @@ interface EventItem {
 
 type RootParams = {
   EventDetail: { item: EventItem };
-  Map: { eventCoordinates: string; eventName: string };
+  Map: { eventCoordinates: string; eventName: string; eventId?: number };
   CreatorEvents: { creatorId: number; creatorName?: string };
 };
 
@@ -71,8 +77,12 @@ export default function EventDetailScreen() {
   const route = useRoute<RouteT>();
   const navigation = useNavigation<NavigationProp<any>>();
   const { item } = route.params;
+  const theme = useAppTheme();
+  const styles = useMemo(() => createEventDetailStyles(theme), [theme.themeId]);
 
   const [responded, setResponded] = useState(false);
+  /** Заявка createJoinRequest (как на карточке «Отправлено»), не путать с respondToEvent. */
+  const [pendingJoin, setPendingJoin] = useState(false);
   const [favorited, setFavorited] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -106,20 +116,41 @@ export default function EventDetailScreen() {
     };
   }, [item.id]);
 
-  // ✅ 2) загрузка responded/favorites
+  const refreshParticipation = useCallback(async () => {
+    try {
+      const [resp, favs, pendingIds] = await Promise.all([
+        getRespondedEvents(),
+        getFavorites(),
+        getPendingJoinEventIds(),
+      ]);
+      setResponded((resp || []).some((e: any) => e.id === item.id));
+      setFavorited((favs || []).some((e: any) => e.id === item.id));
+      setPendingJoin((pendingIds || []).includes(item.id));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [item.id]);
+
+  // ✅ 2) первая загрузка responded / избранное / заявка на участие
   useEffect(() => {
+    let cancelled = false;
     (async () => {
       try {
-        const [resp, favs] = await Promise.all([getRespondedEvents(), getFavorites()]);
-        setResponded(resp.some((e: any) => e.id === item.id));
-        setFavorited(favs.some((e: any) => e.id === item.id));
-      } catch (e) {
-        console.error(e);
+        await refreshParticipation();
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
-  }, [item.id]);
+    return () => {
+      cancelled = true;
+    };
+  }, [item.id, refreshParticipation]);
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshParticipation();
+    }, [refreshParticipation]),
+  );
 
   // ✅ 3) загрузка организатора
   useEffect(() => {
@@ -197,7 +228,25 @@ export default function EventDetailScreen() {
     }
   };
 
+  const withdrawPendingJoinRequest = async () => {
+    try {
+      const token = await AsyncStorage.getItem('token');
+      if (!token) {
+        Alert.alert('Ошибка', 'Токен не найден. Войдите заново.');
+        return;
+      }
+      await withdrawJoinRequest(item.id, token);
+      setPendingJoin(false);
+    } catch (e) {
+      console.error(e);
+      Alert.alert('Ошибка', 'Не удалось отозвать заявку.');
+    }
+  };
+
   const toggleResponse = async () => {
+    if (pendingJoin && !responded) {
+      return;
+    }
     try {
       if (responded) {
         await unrespondFromEvent(item.id);
@@ -217,7 +266,11 @@ export default function EventDetailScreen() {
       Alert.alert('Координаты отсутствуют', 'Невозможно показать событие на карте.');
       return;
     }
-    navigation.navigate('Map', { eventCoordinates: item.coordinates, eventName: item.name });
+    navigation.navigate('Map', {
+      eventCoordinates: item.coordinates,
+      eventName: item.name,
+      eventId: item.id,
+    });
   };
 
   const goToCreatorEvents = () => {
@@ -259,14 +312,27 @@ export default function EventDetailScreen() {
 
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#007bff" />
-      </View>
+      <ScreenBackground>
+        <View style={styles.pageShell}>
+          <StackGlassHeader title="Детали события" />
+          <View style={styles.loadingInner}>
+            <ActivityIndicator size="large" color={theme.colors.accent} />
+          </View>
+        </View>
+      </ScreenBackground>
     );
   }
 
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+    <ScreenBackground>
+    <View style={styles.pageShell}>
+      <StackGlassHeader title="Детали события" />
+      <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={styles.scrollContent}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+    >
       <View style={styles.imageContainer}>
         <Image source={{ uri: eventImageUri }} style={styles.image} />
         <TouchableOpacity style={styles.favoriteBtn} onPress={toggleFavorite} activeOpacity={0.8}>
@@ -278,14 +344,14 @@ export default function EventDetailScreen() {
         </TouchableOpacity>
       </View>
 
-      <View style={styles.headerSection}>
+      <View style={[theme.glassCard, styles.headerSection]}>
         <Text style={styles.title}>{item.name}</Text>
       </View>
 
       <View style={styles.infoSection}>
-        <View style={styles.infoCard}>
+        <View style={[theme.glassCard, styles.infoCard]}>
           <View style={styles.infoIconContainer}>
-            <Icon type={Icons.Feather} name="calendar" color="#007bff" size={20} />
+            <Icon type={Icons.Feather} name="calendar" color={theme.colors.accent} size={20} />
           </View>
           <View style={styles.infoContent}>
             <Text style={styles.infoLabel}>Дата и время</Text>
@@ -301,15 +367,15 @@ export default function EventDetailScreen() {
           </View>
         </View>
 
-        <View style={styles.infoCard}>
+        <View style={[theme.glassCard, styles.infoCard]}>
           <View style={styles.infoIconContainer}>
-            <Icon type={Icons.Feather} name="tag" color="#007bff" size={20} />
+            <Icon type={Icons.Feather} name="tag" color={theme.colors.accent} size={20} />
           </View>
           <View style={styles.infoContent}>
             <Text style={styles.infoLabel}>Интересы</Text>
 
             {loadingInterests ? (
-              <ActivityIndicator style={{ marginTop: 6 }} size="small" color="#007bff" />
+              <ActivityIndicator style={{ marginTop: 6 }} size="small" color={theme.colors.accent} />
             ) : interestNames.length > 0 ? (
               <View style={styles.chipsWrap}>
                 {interestNames.slice(0, 10).map((n) => (
@@ -330,9 +396,9 @@ export default function EventDetailScreen() {
         </View>
 
         {item.address && (
-          <View style={styles.infoCard}>
+          <View style={[theme.glassCard, styles.infoCard]}>
             <View style={styles.infoIconContainer}>
-              <Icon type={Icons.Feather} name="map-pin" color="#007bff" size={20} />
+              <Icon type={Icons.Feather} name="map-pin" color={theme.colors.accent} size={20} />
             </View>
             <View style={styles.infoContent}>
               <Text style={styles.infoLabel}>Место проведения</Text>
@@ -342,9 +408,9 @@ export default function EventDetailScreen() {
         )}
 
         {item.max_participants && (
-          <View style={styles.infoCard}>
+          <View style={[theme.glassCard, styles.infoCard]}>
             <View style={styles.infoIconContainer}>
-              <Icon type={Icons.Feather} name="users" color="#007bff" size={20} />
+              <Icon type={Icons.Feather} name="users" color={theme.colors.accent} size={20} />
             </View>
             <View style={styles.infoContent}>
               <Text style={styles.infoLabel}>Максимум участников</Text>
@@ -357,7 +423,7 @@ export default function EventDetailScreen() {
       {item.description && (
         <View style={styles.descriptionSection}>
           <Text style={styles.sectionTitle}>О событии</Text>
-          <View style={styles.descriptionCard}>
+          <View style={[theme.glassCard, styles.descriptionCard]}>
             <Text style={styles.description}>{item.description}</Text>
           </View>
         </View>
@@ -366,13 +432,13 @@ export default function EventDetailScreen() {
       {loadingCreator ? (
         <View style={styles.creatorSection}>
           <Text style={styles.sectionTitle}>Организатор</Text>
-          <ActivityIndicator size="small" color="#007bff" style={{ marginTop: 12 }} />
+          <ActivityIndicator size="small" color={theme.colors.accent} style={{ marginTop: 12 }} />
         </View>
       ) : creator ? (
         <View style={styles.creatorSection}>
           <Text style={styles.sectionTitle}>Организатор</Text>
 
-          <TouchableOpacity activeOpacity={0.7} onPress={goToCreatorEvents} style={styles.creatorCard}>
+          <TouchableOpacity activeOpacity={0.7} onPress={goToCreatorEvents} style={[theme.glassCard, styles.creatorCard]}>
             <Image source={{ uri: creatorAvatarUri }} style={styles.creatorAvatar} />
 
             <View style={styles.creatorInfo}>
@@ -393,141 +459,154 @@ export default function EventDetailScreen() {
       ) : null}
 
       <View style={styles.actionsSection}>
-        <TouchableOpacity style={styles.mapButton} onPress={handleShowOnMap} activeOpacity={0.7}>
-          <Icon type={Icons.Feather} name="map" color="#007bff" size={20} />
+        <TouchableOpacity style={[theme.glassCard, styles.mapButton]} onPress={handleShowOnMap} activeOpacity={0.7}>
+          <Icon type={Icons.Feather} name="map" color={theme.colors.accent} size={20} />
           <Text style={styles.mapButtonText}>Показать на карте</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[styles.respondButton, responded && styles.respondButtonActive]}
-          onPress={toggleResponse}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.respondButtonText}>{responded ? 'Отменить отклик' : 'Откликнуться'}</Text>
-        </TouchableOpacity>
+        {pendingJoin && !responded ? (
+          <TouchableOpacity
+            style={[styles.respondButton, styles.respondButtonPending]}
+            onPress={withdrawPendingJoinRequest}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.respondButtonTextPending}>Отправлено</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={[styles.respondButton, responded && styles.respondButtonActive]}
+            onPress={toggleResponse}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.respondButtonText}>
+              {responded ? 'Отменить отклик' : 'Откликнуться'}
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
-
-      <View style={{ height: 40 }} />
     </ScrollView>
+    </View>
+    </ScreenBackground>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#efeff4' },
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#efeff4' },
+function createEventDetailStyles({ colors, radii, shadows }: AppTheme) {
+  return StyleSheet.create({
+  pageShell: { flex: 1, minHeight: 0 },
+  scroll: { flex: 1, minHeight: 0, backgroundColor: 'transparent' },
+  scrollContent: { flexGrow: 1, paddingBottom: 180 },
+  loadingInner: { flex: 1, justifyContent: 'center', alignItems: 'center' },
 
   imageContainer: { position: 'relative' },
-  image: { width: '100%', height: 300, backgroundColor: '#e5e5ea' },
+  image: { width: '100%', height: 300, backgroundColor: colors.imagePlaceholder },
   favoriteBtn: {
     position: 'absolute',
-    top: 16,
-    right: 16,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    top: 10,
+    right: 10,
+    padding: 8,
     justifyContent: 'center',
     alignItems: 'center',
   },
 
   headerSection: {
-    backgroundColor: '#fff',
+    marginHorizontal: 14,
+    marginTop: 12,
     paddingHorizontal: 16,
     paddingVertical: 16,
-    borderBottomWidth: 0.5,
-    borderBottomColor: '#d1d1d6',
+    ...shadows.soft,
   },
-  title: { fontSize: 28, fontWeight: '700', color: '#000', lineHeight: 34 },
+  title: { fontSize: 26, fontWeight: '800', color: colors.textPrimary, lineHeight: 32 },
 
-  infoSection: { marginTop: 20 },
+  infoSection: { marginTop: 14, paddingHorizontal: 14, gap: 10 },
   infoCard: {
-    backgroundColor: '#fff',
     paddingHorizontal: 16,
     paddingVertical: 14,
     flexDirection: 'row',
     alignItems: 'flex-start',
-    borderBottomWidth: 0.5,
-    borderBottomColor: '#d1d1d6',
+    ...shadows.soft,
   },
   infoIconContainer: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#f2f2f7',
+    backgroundColor: 'rgba(255,255,255,0.35)',
+    borderWidth: 1,
+    borderColor: colors.borderGlassSoft,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
     marginTop: 2,
   },
   infoContent: { flex: 1 },
-  infoLabel: { fontSize: 13, color: '#8e8e93', marginBottom: 6 },
-  infoText: { fontSize: 16, color: '#000', lineHeight: 22 },
-  infoTextMuted: { fontSize: 15, color: '#8e8e93', lineHeight: 22 },
+  infoLabel: { fontSize: 13, color: colors.textMuted, marginBottom: 6 },
+  infoText: { fontSize: 16, color: colors.textPrimary, lineHeight: 22 },
+  infoTextMuted: { fontSize: 15, color: colors.textMuted, lineHeight: 22 },
 
   chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { backgroundColor: '#f2f2f7', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
-  chipMuted: { backgroundColor: '#e5e5ea', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
-  chipText: { color: '#000', fontSize: 13, fontWeight: '600' },
-
-  descriptionSection: { marginTop: 20, paddingHorizontal: 16 },
-  sectionTitle: { fontSize: 20, fontWeight: '700', color: '#000', marginBottom: 12 },
-  descriptionCard: {
-    backgroundColor: '#fff',
-    padding: 16,
-    borderRadius: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
-    elevation: 2,
+  chip: {
+    backgroundColor: 'rgba(255,255,255,0.35)',
+    borderWidth: 1,
+    borderColor: colors.borderGlassSoft,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
   },
-  description: { fontSize: 16, color: '#000', lineHeight: 24 },
+  chipMuted: {
+    backgroundColor: 'rgba(203, 223, 238, 0.6)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+  },
+  chipText: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
 
-  creatorSection: { marginTop: 20, paddingHorizontal: 16 },
+  descriptionSection: { marginTop: 16, paddingHorizontal: 14 },
+  sectionTitle: { fontSize: 18, fontWeight: '800', color: colors.textPrimary, marginBottom: 10 },
+  descriptionCard: {
+    padding: 16,
+    ...shadows.soft,
+  },
+  description: { fontSize: 16, color: colors.textPrimary, lineHeight: 24 },
+
+  creatorSection: { marginTop: 16, paddingHorizontal: 14 },
   creatorCard: {
-    backgroundColor: '#fff',
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    borderRadius: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
-    elevation: 2,
+    ...shadows.soft,
   },
-  creatorAvatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#e5e5ea', marginRight: 12 },
+  creatorAvatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.imagePlaceholder, marginRight: 12 },
   creatorInfo: { flex: 1 },
-  creatorName: { fontSize: 17, fontWeight: '600', color: '#000', marginBottom: 4 },
+  creatorName: { fontSize: 17, fontWeight: '700', color: colors.textPrimary, marginBottom: 4 },
   creatorRating: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   creatorStars: { fontSize: 14 },
-  creatorRatingText: { fontSize: 15, color: '#8e8e93', fontWeight: '500' },
-  creatorRatingSubtext: { fontSize: 14, color: '#8e8e93' },
+  creatorRatingText: { fontSize: 15, color: colors.textMuted, fontWeight: '500' },
+  creatorRatingSubtext: { fontSize: 14, color: colors.textMuted },
 
-  actionsSection: { marginTop: 20, paddingHorizontal: 16, gap: 12 },
+  actionsSection: { marginTop: 18, paddingHorizontal: 14, gap: 12 },
   mapButton: {
-    backgroundColor: '#fff',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 14,
-    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#007bff',
+    borderColor: colors.accent,
     gap: 8,
+    ...shadows.soft,
   },
-  mapButtonText: { fontSize: 17, fontWeight: '600', color: '#007bff' },
+  mapButtonText: { fontSize: 17, fontWeight: '700', color: colors.accentDeep },
   respondButton: {
-    backgroundColor: '#34c759',
+    backgroundColor: colors.success,
     paddingVertical: 16,
-    borderRadius: 12,
+    borderRadius: radii.buttonLarge,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 3,
+    ...shadows.soft,
   },
-  respondButtonActive: { backgroundColor: '#ff3b30' },
-  respondButtonText: { fontSize: 17, fontWeight: '600', color: '#fff' },
+  respondButtonActive: { backgroundColor: colors.danger },
+  respondButtonPending: {
+    backgroundColor: 'rgba(203, 223, 238, 0.95)',
+    opacity: 1,
+  },
+  respondButtonText: { fontSize: 17, fontWeight: '700', color: colors.textOnAccent },
+  respondButtonTextPending: { fontSize: 17, fontWeight: '700', color: colors.textSecondary },
 });
+}

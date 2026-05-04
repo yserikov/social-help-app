@@ -123,12 +123,13 @@ export const logoutUser = async () => {
 
 // -------- EVENTS --------
 
-export const getEvents = async ({
-  search = "",
-  date_filter = "all",
-  offset = 0,
-  limit = 20,
-}) => {
+export const getEvents = async (params = {}) => {
+  const {
+    search = "",
+    date_filter = "all",
+    offset = 0,
+    limit = 20,
+  } = params;
   const response = await axios.get(apiUrl("/events/"), {
     params: { search, date_filter, offset, limit },
   });
@@ -176,6 +177,16 @@ export const getRespondedEvents = async () => {
   return data;
 };
 
+/** id событий с заявкой на участие в статусе pending (как на карточке «Отправлено»). */
+export const getPendingJoinEventIds = async () => {
+  try {
+    const { data } = await axios.get(apiUrl("/users/me/join-requests/pending"));
+    return Array.isArray(data?.event_ids) ? data.event_ids : [];
+  } catch {
+    return [];
+  }
+};
+
 export const respondToEvent = async (eventId) => {
   const { data } = await axios.post(apiUrl(`/events/${eventId}/respond/`), {});
   return data;
@@ -206,6 +217,14 @@ export const createJoinRequest = async (eventId, token) => {
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     }
   );
+  return res.data;
+};
+
+/** Отозвать свою заявку в статусе pending (кнопка «Отправлено» → снова «Откликнуться»). */
+export const withdrawJoinRequest = async (eventId, token) => {
+  const res = await axios.delete(apiUrl(`/events/${eventId}/join-requests`), {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
   return res.data;
 };
 

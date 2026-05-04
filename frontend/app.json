@@ -21,10 +21,7 @@
       ]
     ],
     "ios": {
-      "supportsTablet": true,
-      "config": {
-        "googleMapsApiKey": "AIzaSyDTx-yOWX4esyW_tEdl0u7JUs9gGY4BaII"
-      }
+      "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
@@ -36,12 +33,7 @@
         "INTERNET",
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION"
-      ],
-      "config": {
-        "googleMaps": {
-          "apiKey": "AIzaSyDTx-yOWX4esyW_tEdl0u7JUs9gGY4BaII"
-        }
-      }
+      ]
     },
     "web": {},
     "extra": {

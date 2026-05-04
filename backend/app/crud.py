@@ -217,6 +217,18 @@ def get_responded_events(db: Session, user_id: int):
     )
 
 
+def get_pending_join_request_event_ids(db: Session, user_id: int) -> list[int]:
+    rows = (
+        db.query(models.EventJoinRequest.event_id)
+        .filter(
+            models.EventJoinRequest.requester_id == user_id,
+            models.EventJoinRequest.status == "pending",
+        )
+        .all()
+    )
+    return [int(r[0]) for r in rows]
+
+
 def get_event_by_id(db: Session, event_id: int):
     ev = db.query(models.Event).filter(models.Event.id == event_id).first()
     if not ev:
@@ -428,6 +440,32 @@ def create_join_request(db: Session, event_id: int, requester_id: int):
         is_read=False,
     )
     db.add(notif)
+    db.commit()
+    db.refresh(req)
+    return req
+
+
+def withdraw_my_pending_join_request(db: Session, event_id: int, requester_id: int):
+    """Отзыв своей заявки в статусе pending (до решения организатора)."""
+    req = (
+        db.query(models.EventJoinRequest)
+        .filter(
+            models.EventJoinRequest.event_id == event_id,
+            models.EventJoinRequest.requester_id == requester_id,
+            models.EventJoinRequest.status == "pending",
+        )
+        .first()
+    )
+    if not req:
+        raise HTTPException(status_code=404, detail="No pending join request for this event")
+
+    req.status = "withdrawn"
+
+    db.query(models.Notification).filter(
+        models.Notification.request_id == req.id,
+        models.Notification.type == "join_request",
+    ).delete(synchronize_session=False)
+
     db.commit()
     db.refresh(req)
     return req

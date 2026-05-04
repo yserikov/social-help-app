@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -10,7 +10,9 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import Icon, { Icons } from '../components/Icons';
+import ScreenBackground from '../components/ScreenBackground';
 import { getNotifications, acceptJoinRequest, declineJoinRequest } from '../api/api';
+import { useAppTheme, type AppTheme } from '../theme/AppThemeContext';
 
 interface NotificationItem {
   id: number;
@@ -26,6 +28,8 @@ interface NotificationItem {
 
 export default function NotificationsScreen() {
   const navigation = useNavigation<any>();
+  const theme = useAppTheme();
+  const styles = useMemo(() => createNotificationsStyles(theme), [theme.themeId]);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [processingId, setProcessingId] = useState<number | null>(null);
@@ -70,15 +74,16 @@ export default function NotificationsScreen() {
   };
 
   if (loading) {
-    return <ActivityIndicator style={{ flex: 1 }} size="large" />;
+    return (
+      <ScreenBackground>
+        <ActivityIndicator style={{ flex: 1 }} size="large" color={theme.colors.accent} />
+      </ScreenBackground>
+    );
   }
 
   return (
-    <View style={styles.container}>
-      <View style={[styles.bgBlob, styles.bgBlobBlue]} />
-      <View style={[styles.bgBlob, styles.bgBlobPink]} />
-      <View style={[styles.bgBlob, styles.bgBlobPeach]} />
-
+    <ScreenBackground>
+      <View style={styles.shell}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <TouchableOpacity
@@ -86,7 +91,7 @@ export default function NotificationsScreen() {
             style={styles.headerIconButton}
             activeOpacity={0.7}
           >
-            <Icon type={Icons.Feather} name="chevron-left" color="#0b3a5b" size={22} />
+            <Icon type={Icons.Feather} name="chevron-left" color={theme.colors.textPrimary} size={22} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Уведомления</Text>
         </View>
@@ -94,6 +99,7 @@ export default function NotificationsScreen() {
       </View>
 
       <FlatList
+        style={styles.listFlex}
         data={items}
         keyExtractor={(i) => i.id.toString()}
         renderItem={({ item }) => {
@@ -141,7 +147,7 @@ export default function NotificationsScreen() {
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <View style={styles.emptyIconContainer}>
-              <Icon type={Icons.Feather} name="bell-off" color="#6ea7cf" size={52} />
+              <Icon type={Icons.Feather} name="bell-off" color={theme.colors.accent} size={52} />
             </View>
             <Text style={styles.emptyTitle}>Уведомлений нет</Text>
             <Text style={styles.empty}>Когда появятся, они будут здесь</Text>
@@ -149,48 +155,27 @@ export default function NotificationsScreen() {
         }
         contentContainerStyle={[styles.list, items.length === 0 && styles.listEmpty]}
       />
-    </View>
+      </View>
+    </ScreenBackground>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
+function createNotificationsStyles(theme: AppTheme) {
+  const { colors } = theme;
+  return StyleSheet.create({
+  shell: {
     flex: 1,
-    backgroundColor: '#eaf3ff',
+    minHeight: 0,
     overflow: 'hidden',
   },
-  bgBlob: {
-    position: 'absolute',
-    borderRadius: 999,
-    opacity: 0.55,
-  },
-  bgBlobBlue: {
-    width: 320,
-    height: 320,
-    top: -120,
-    left: -100,
-    backgroundColor: '#9cd3ff',
-  },
-  bgBlobPink: {
-    width: 360,
-    height: 360,
-    right: -110,
-    bottom: -120,
-    backgroundColor: '#bcd9ff',
-  },
-  bgBlobPeach: {
-    width: 220,
-    height: 220,
-    left: -80,
-    bottom: 120,
-    backgroundColor: '#cfeaff',
-    opacity: 0.5,
-  },
 
+  listFlex: {
+    flex: 1,
+  },
   list: {
     paddingHorizontal: 12,
     paddingTop: 8,
-    paddingBottom: 20,
+    paddingBottom: 100,
   },
   listEmpty: {
     flexGrow: 1,
@@ -198,10 +183,10 @@ const styles = StyleSheet.create({
   },
 
   card: {
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: colors.cardGlass,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
     padding: 14,
     marginBottom: 10,
     shadowColor: '#000',
@@ -221,7 +206,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 25,
     fontWeight: '800',
-    color: '#0b3a5b',
+    color: colors.textPrimary,
   },
   headerLeft: {
     flexDirection: 'row',
@@ -238,9 +223,9 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: colors.cardGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.55)',
+    borderColor: colors.borderGlassSoft,
     marginRight: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
@@ -252,20 +237,20 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#0b3a5b',
+    color: colors.textPrimary,
     marginBottom: 6,
   },
 
   body: {
     fontSize: 13,
-    color: '#4f7c98',
+    color: colors.textSecondary,
     lineHeight: 18,
     marginBottom: 8,
   },
 
   date: {
     fontSize: 11,
-    color: '#5a86a3',
+    color: colors.textMuted,
     marginBottom: 8,
   },
 
@@ -283,21 +268,21 @@ const styles = StyleSheet.create({
   },
 
   accept: {
-    backgroundColor: '#168bd6',
+    backgroundColor: colors.accentDeep,
   },
 
   decline: {
-    backgroundColor: '#ff5e57',
+    backgroundColor: colors.danger,
   },
 
   btnText: {
-    color: '#fff',
+    color: colors.textOnAccent,
     fontSize: 13,
     fontWeight: '600',
   },
 
   empty: {
-    color: '#4f7c98',
+    color: colors.textSecondary,
     fontSize: 15,
     textAlign: 'center',
   },
@@ -310,9 +295,9 @@ const styles = StyleSheet.create({
     width: 100,
     height: 100,
     borderRadius: 50,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: colors.cardGlassStrong,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.55)',
+    borderColor: colors.borderGlassSoft,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 20,
@@ -320,7 +305,8 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#0b3a5b',
+    color: colors.textPrimary,
     marginBottom: 8,
   },
 });
+}

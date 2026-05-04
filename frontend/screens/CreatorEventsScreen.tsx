@@ -12,8 +12,11 @@ import {
 } from 'react-native';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import Icon, { Icons } from '../components/Icons';
+import ScreenBackground from '../components/ScreenBackground';
+import { StackGlassHeader } from '../components/StackGlassHeader';
 
 import type { RootStackParamList } from '../App';
+import { useAppTheme, type AppTheme } from '../theme/AppThemeContext';
 import { API_URL, getEvents, getUserById } from '../api/api';
 
 type RouteT = RouteProp<RootStackParamList, 'CreatorEvents'>;
@@ -61,6 +64,8 @@ const renderStars = (rating: number) => {
 export default function CreatorEventsScreen() {
   const route = useRoute<RouteT>();
   const navigation = useNavigation<any>();
+  const theme = useAppTheme();
+  const styles = useMemo(() => createCreatorStyles(theme), [theme.themeId]);
   const { creatorId, creatorName } = route.params;
 
   const [creator, setCreator] = useState<Creator | null>(null);
@@ -74,6 +79,11 @@ export default function CreatorEventsScreen() {
       ? creator.avatar_link
       : joinApiUrl(creator.avatar_link);
   }, [creator?.avatar_link]);
+
+  const headerTitle = useMemo(
+    () => (creatorName ? `События: ${creatorName}` : 'Мероприятия организатора'),
+    [creatorName]
+  );
 
   const fetchCreator = useCallback(async () => {
     const user = await getUserById(creatorId);
@@ -120,12 +130,6 @@ export default function CreatorEventsScreen() {
   }, [fetchCreator, fetchAllEventsForCreator]);
 
   useEffect(() => {
-    navigation.setOptions?.({
-      title: creatorName ? `События: ${creatorName}` : 'Мероприятия организатора',
-    });
-  }, [creatorName, navigation]);
-
-  useEffect(() => {
     (async () => {
       try {
         setLoading(true);
@@ -165,7 +169,7 @@ export default function CreatorEventsScreen() {
 
     return (
       <TouchableOpacity
-        style={styles.card}
+        style={[theme.glassCard, styles.card]}
         onPress={() => openEventDetail(item)}
         activeOpacity={0.7}
       >
@@ -187,7 +191,7 @@ export default function CreatorEventsScreen() {
 
           {item.address ? (
             <View style={styles.addressContainer}>
-              <Icon type={Icons.Feather} name="map-pin" color="#666" size={12} />
+              <Icon type={Icons.Feather} name="map-pin" color={theme.colors.textMuted} size={12} />
               <Text style={styles.address} numberOfLines={2} ellipsizeMode="tail">
                 {item.address}
               </Text>
@@ -198,12 +202,25 @@ export default function CreatorEventsScreen() {
     );
   };
 
-  if (loading) return <ActivityIndicator style={styles.loader} size="large" />;
+  if (loading) {
+    return (
+      <ScreenBackground>
+        <View style={styles.container}>
+          <StackGlassHeader title={headerTitle} />
+          <View style={styles.loader}>
+            <ActivityIndicator size="large" color={theme.colors.accent} />
+          </View>
+        </View>
+      </ScreenBackground>
+    );
+  }
 
   return (
+    <ScreenBackground>
     <View style={styles.container}>
+      <StackGlassHeader title={headerTitle} />
       {/* Верх: информация о создателе (в стиле filterContainer из EventsScreen) */}
-      <View style={styles.creatorHeader}>
+      <View style={[theme.glassCard, styles.creatorHeader]}>
         <Image source={{ uri: creatorAvatarUri }} style={styles.creatorAvatar} />
         <View style={{ flex: 1 }}>
           <Text style={styles.creatorNameText}>
@@ -227,6 +244,7 @@ export default function CreatorEventsScreen() {
       {/* ✅ Колонки как в EventsScreen */}
       <FlatList
         key="cols-2" // ✅ фикс предупреждения про numColumns
+        style={styles.listFlex}
         data={events}
         keyExtractor={(item) => item.id.toString()}
         renderItem={renderItem}
@@ -237,53 +255,48 @@ export default function CreatorEventsScreen() {
         ListEmptyComponent={<Text style={styles.empty}>Событий не найдено</Text>}
       />
     </View>
+    </ScreenBackground>
   );
 }
 
-const styles = StyleSheet.create({
-  // как в EventsScreen
-  container: { flex: 1, backgroundColor: '#f2f2f2' },
-  loader: { flex: 1, justifyContent: 'center' },
+function createCreatorStyles({ colors, radii, shadows, typography }: AppTheme) {
+  return StyleSheet.create({
+  container: { flex: 1, minHeight: 0 },
+  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
 
-  // шапка создателя (по духу как filterContainer)
   creatorHeader: {
-    backgroundColor: '#fff',
-    paddingHorizontal: 12,
-    paddingTop: 18,
-    paddingBottom: 12,
+    marginHorizontal: 12,
+    marginTop: 10,
+    marginBottom: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    ...shadows.soft,
   },
   creatorAvatar: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#EAEAEA',
+    backgroundColor: colors.imagePlaceholder,
   },
   creatorNameText: {
-    fontSize: 16,
-    fontWeight: 'bold',
+    ...typography.cardTitle,
+    fontSize: 17,
   },
   creatorMeta: {
     fontSize: 12,
-    color: '#666',
+    color: colors.textSecondary,
     marginTop: 2,
   },
 
-  // как в EventsScreen
-  list: { padding: 12 },
+  listFlex: { flex: 1 },
+  list: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 100 },
   row: { justifyContent: 'space-between' },
 
   card: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
     overflow: 'hidden',
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
     width: '48%',
     marginBottom: 16,
     height: 260,
@@ -301,10 +314,11 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     marginBottom: 4,
+    color: colors.textPrimary,
   },
   desc: {
     fontSize: 12,
-    color: '#555',
+    color: colors.textSecondary,
     marginBottom: 6,
   },
   addressContainer: {
@@ -315,7 +329,7 @@ const styles = StyleSheet.create({
   },
   address: {
     fontSize: 10,
-    color: '#666',
+    color: colors.textMuted,
     marginLeft: 4,
     flex: 1,
     lineHeight: 14,
@@ -323,7 +337,8 @@ const styles = StyleSheet.create({
 
   empty: {
     textAlign: 'center',
-    color: '#888',
+    color: colors.textMuted,
     marginTop: 50,
   },
 });
+}

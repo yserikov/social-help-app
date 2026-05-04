@@ -18,6 +18,7 @@ import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/dat
 import { useNavigation } from '@react-navigation/native';
 import Icon, { Icons } from '../components/Icons';
 import LiquidGlass from '../components/LiquidGlass';
+import ScreenBackground from '../components/ScreenBackground';
 
 import { API_URL, createEvent, getInterests } from '../api/api';
 
@@ -422,15 +423,12 @@ export default function CreateEventScreen() {
 
   return (
     <>
+      <ScreenBackground>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.container}
+        style={styles.kav}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <View pointerEvents="none" style={[styles.bgBlob, styles.bgBlobBlue]} />
-          <View pointerEvents="none" style={[styles.bgBlob, styles.bgBlobPink]} />
-          <View pointerEvents="none" style={[styles.bgBlob, styles.bgBlobPeach]} />
-
           <View style={styles.header}>
             <View style={styles.headerLeft}>
               <TouchableOpacity
@@ -579,6 +577,7 @@ export default function CreateEventScreen() {
 
         </ScrollView>
       </KeyboardAvoidingView>
+      </ScreenBackground>
 
       {/* ✅ Interests modal */}
       <Modal visible={interestsOpen} animationType="fade" transparent>
@@ -732,12 +731,8 @@ const FIELD_BORDER = 'rgba(255,255,255,0.62)';
 const PRIMARY = '#168bd6';
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#eaf3ff' },
+  kav: { flex: 1, minHeight: 0 },
   content: { padding: 14, paddingBottom: 120, overflow: 'hidden' },
-  bgBlob: { position: 'absolute', borderRadius: 999, opacity: 0.55 },
-  bgBlobBlue: { width: 320, height: 320, top: -120, left: -100, backgroundColor: '#9cd3ff' },
-  bgBlobPink: { width: 360, height: 360, right: -110, bottom: -120, backgroundColor: '#bcd9ff' },
-  bgBlobPeach: { width: 220, height: 220, left: -80, bottom: 120, backgroundColor: '#cfeaff', opacity: 0.5 },
 
   header: {
     flexDirection: 'row',

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo as useReactMemo } from 'react';
 import {
   ScrollView,
   View,
@@ -13,6 +13,9 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 
 import { API_URL } from '../api/api';
 import type { RootStackParamList } from '../App';
+import ScreenBackground from '../components/ScreenBackground';
+import { StackGlassHeader } from '../components/StackGlassHeader';
+import { useAppTheme, type AppTheme } from '../theme/AppThemeContext';
 
 type RouteT = RouteProp<RootStackParamList, 'MyEventDetail'>;
 
@@ -38,13 +41,15 @@ export default function MyEventDetailScreen() {
   const route = useRoute<RouteT>();
   const navigation = useNavigation<any>();
   const item = route.params.item as EventItem;
+  const theme = useAppTheme();
+  const styles = useReactMemo(() => createMyEventStyles(theme), [theme.themeId]);
 
-  const eventImageUri = useMemo(() => {
+  const eventImageUri = useReactMemo(() => {
     if (!item.img_link) return 'https://via.placeholder.com/400x250';
     return item.img_link.startsWith('http') ? item.img_link : joinApiUrl(item.img_link);
   }, [item.img_link]);
 
-  const dateStr = useMemo(() => {
+  const dateStr = useReactMemo(() => {
     return new Date(item.date_time).toLocaleString('ru-RU', {
       day: 'numeric',
       month: 'long',
@@ -67,96 +72,129 @@ export default function MyEventDetailScreen() {
       Alert.alert('Координаты отсутствуют', 'Невозможно показать это событие на карте.');
       return;
     }
-    navigation.navigate('Map', { eventCoordinates: item.coordinates, eventName: item.name });
+    navigation.navigate('Map', {
+      eventCoordinates: item.coordinates,
+      eventName: item.name,
+      eventId: item.id,
+    });
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Image source={{ uri: eventImageUri }} style={styles.image} />
+    <ScreenBackground>
+      <View style={styles.pageShell}>
+        <StackGlassHeader title="Моё событие" />
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Image source={{ uri: eventImageUri }} style={styles.image} />
 
-      <View style={styles.header}>
-        <Text style={styles.title}>{item.name}</Text>
-      </View>
-
-      <View style={styles.infoRow}>
-        <MaterialCommunityIcons name="calendar" size={16} color="#666" />
-        <Text style={styles.infoText}>{dateStr}</Text>
-      </View>
-
-      {item.address ? (
-        <View style={styles.infoRow}>
-          <MaterialCommunityIcons name="map-marker-outline" size={16} color="#666" />
-          <Text style={[styles.infoText, { flex: 1 }]}>{item.address}</Text>
+        <View style={[theme.glassCard, styles.header]}>
+          <Text style={styles.title}>{item.name}</Text>
         </View>
-      ) : null}
 
-      {item.max_participants ? (
-        <View style={styles.infoRow}>
-          <MaterialCommunityIcons name="account-group-outline" size={16} color="#666" />
-          <Text style={styles.infoText}>Максимум участников: {item.max_participants}</Text>
+        <View style={[theme.glassCard, styles.infoBlock]}>
+          <View style={styles.infoRow}>
+            <MaterialCommunityIcons name="calendar" size={16} color={theme.colors.textMuted} />
+            <Text style={styles.infoText}>{dateStr}</Text>
+          </View>
+
+          {item.address ? (
+            <View style={styles.infoRow}>
+              <MaterialCommunityIcons name="map-marker-outline" size={16} color={theme.colors.textMuted} />
+              <Text style={[styles.infoText, { flex: 1 }]}>{item.address}</Text>
+            </View>
+          ) : null}
+
+          {item.max_participants ? (
+            <View style={styles.infoRow}>
+              <MaterialCommunityIcons name="account-group-outline" size={16} color={theme.colors.textMuted} />
+              <Text style={styles.infoText}>Максимум участников: {item.max_participants}</Text>
+            </View>
+          ) : null}
         </View>
-      ) : null}
 
-      {item.description ? (
-        <View style={styles.descriptionContainer}>
-          <Text style={styles.descriptionTitle}>Описание</Text>
-          <Text style={styles.description}>{item.description}</Text>
-        </View>
-      ) : null}
+        {item.description ? (
+          <View style={[theme.glassCard, styles.descriptionContainer]}>
+            <Text style={styles.descriptionTitle}>Описание</Text>
+            <Text style={styles.description}>{item.description}</Text>
+          </View>
+        ) : null}
 
-      <View style={styles.buttonsContainer}>
-        <TouchableOpacity style={[styles.actionButton, styles.mapButton]} onPress={onShowOnMap}>
-          <Text style={styles.actionButtonText}>Показать на карте</Text>
-        </TouchableOpacity>
-
-        <View style={styles.rowButtons}>
-          <TouchableOpacity style={[styles.actionButton, styles.editButton]} onPress={onEdit}>
-            <Text style={styles.actionButtonText}>Редактировать</Text>
+        <View style={styles.buttonsContainer}>
+          <TouchableOpacity style={[styles.actionButton, styles.mapButton]} onPress={onShowOnMap} activeOpacity={0.85}>
+            <Text style={styles.actionButtonText}>Показать на карте</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={[styles.actionButton, styles.archiveButton]} onPress={onArchive}>
-            <Text style={styles.actionButtonText}>В архив</Text>
-          </TouchableOpacity>
+          <View style={styles.rowButtons}>
+            <TouchableOpacity style={[styles.actionButton, styles.editButton]} onPress={onEdit} activeOpacity={0.85}>
+              <Text style={styles.actionButtonText}>Редактировать</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={[styles.actionButton, styles.archiveButton]} onPress={onArchive} activeOpacity={0.85}>
+              <Text style={styles.actionButtonText}>В архив</Text>
+            </TouchableOpacity>
+          </View>
         </View>
+      </ScrollView>
       </View>
-    </ScrollView>
+    </ScreenBackground>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { paddingBottom: 40, backgroundColor: '#fff' },
+function createMyEventStyles({ colors, radii, shadows }: AppTheme) {
+  return StyleSheet.create({
+  pageShell: { flex: 1, minHeight: 0 },
+  scroll: { flex: 1, minHeight: 0, backgroundColor: 'transparent' },
+  content: { flexGrow: 1, paddingBottom: 180 },
 
-  image: { width: '100%', height: 250, backgroundColor: '#eee' },
+  image: { width: '100%', height: 250, backgroundColor: colors.imagePlaceholder },
 
   header: {
+    marginHorizontal: 14,
+    marginTop: 12,
     paddingHorizontal: 16,
-    paddingTop: 22,
-    paddingBottom: 8,
+    paddingVertical: 16,
+    ...shadows.soft,
   },
-  title: { fontSize: 22, fontWeight: 'bold', color: '#111' },
+  title: { fontSize: 24, fontWeight: '800', color: colors.textPrimary },
 
+  infoBlock: {
+    marginHorizontal: 14,
+    marginTop: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    ...shadows.soft,
+  },
   infoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
     paddingVertical: 6,
     gap: 10,
   },
-  infoText: { color: '#333', fontSize: 14 },
+  infoText: { color: colors.textPrimary, fontSize: 15 },
 
-  descriptionContainer: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 6 },
-  descriptionTitle: { fontSize: 16, fontWeight: '700', color: '#333', marginBottom: 6 },
-  description: { fontSize: 14, color: '#444', lineHeight: 20 },
+  descriptionContainer: {
+    marginHorizontal: 14,
+    marginTop: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    ...shadows.soft,
+  },
+  descriptionTitle: { fontSize: 16, fontWeight: '800', color: colors.textPrimary, marginBottom: 8 },
+  description: { fontSize: 15, color: colors.textSecondary, lineHeight: 22 },
 
-  buttonsContainer: { paddingHorizontal: 16, marginTop: 14, gap: 12 },
+  buttonsContainer: { paddingHorizontal: 14, marginTop: 14, gap: 12 },
 
-  actionButton: { paddingVertical: 12, borderRadius: 10, alignItems: 'center', flex: 1 },
-  actionButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  actionButton: { paddingVertical: 14, borderRadius: radii.buttonLarge, alignItems: 'center', flex: 1 },
+  actionButtonText: { color: colors.textOnAccent, fontSize: 16, fontWeight: '700' },
 
-  mapButton: { backgroundColor: '#007bff' },
+  mapButton: { backgroundColor: colors.accentDeep, ...shadows.soft },
 
   rowButtons: { flexDirection: 'row', gap: 12 },
 
-  editButton: { backgroundColor: '#6c757d' },
-  archiveButton: { backgroundColor: '#dc3545' },
+  editButton: { backgroundColor: '#5a86a3' },
+  archiveButton: { backgroundColor: colors.danger },
 });
+}

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -13,8 +13,10 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import Icon, { Icons } from '../components/Icons';
+import ScreenBackground from '../components/ScreenBackground';
 
 import { getFavorites, removeFavorite, API_URL } from '../api/api';
+import { useAppTheme, type AppTheme } from '../theme/AppThemeContext';
 
 interface EventItem {
   id: number;
@@ -44,6 +46,8 @@ const buildImageUrl = (img?: string) => {
 };
 
 export default function FavoritesScreen() {
+  const theme = useAppTheme();
+  const styles = useMemo(() => createFavoritesStyles(theme), [theme]);
   const navigation = useNavigation<NavigationProp>();
 
   const [items, setItems] = useState<EventItem[]>([]);
@@ -153,18 +157,17 @@ export default function FavoritesScreen() {
 
   if (loading) {
     return (
-      <View style={styles.loaderContainer}>
-        <ActivityIndicator size="large" color="#007bff" />
-      </View>
+      <ScreenBackground>
+        <View style={styles.loaderContainer}>
+          <ActivityIndicator size="large" color={theme.colors.accent} />
+        </View>
+      </ScreenBackground>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <View style={[styles.bgBlob, styles.bgBlobBlue]} />
-      <View style={[styles.bgBlob, styles.bgBlobPink]} />
-      <View style={[styles.bgBlob, styles.bgBlobPeach]} />
-
+    <ScreenBackground>
+      <View style={styles.shell}>
       {/* Шапка */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Избранное</Text>
@@ -176,6 +179,7 @@ export default function FavoritesScreen() {
       </View>
 
       <FlatList
+        style={styles.listFlex}
         data={items}
         keyExtractor={(e) => e.id.toString()}
         renderItem={renderFav}
@@ -189,7 +193,7 @@ export default function FavoritesScreen() {
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <View style={styles.emptyIconContainer}>
-              <Icon type={Icons.Feather} name="heart" color="#6ea7cf" size={52} />
+              <Icon type={Icons.Feather} name="heart" color={theme.colors.accent} size={52} />
             </View>
             <Text style={styles.emptyTitle}>Избранное пусто</Text>
             <Text style={styles.emptyText}>
@@ -199,42 +203,18 @@ export default function FavoritesScreen() {
           </View>
         }
       />
-    </View>
+      </View>
+    </ScreenBackground>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
+function createFavoritesStyles(theme: AppTheme) {
+  const { colors } = theme;
+  return StyleSheet.create({
+  shell: {
     flex: 1,
-    backgroundColor: '#eaf3ff',
+    minHeight: 0,
     overflow: 'hidden',
-  },
-  bgBlob: {
-    position: 'absolute',
-    borderRadius: 999,
-    opacity: 0.55,
-  },
-  bgBlobBlue: {
-    width: 320,
-    height: 320,
-    top: -120,
-    left: -100,
-    backgroundColor: '#9cd3ff',
-  },
-  bgBlobPink: {
-    width: 360,
-    height: 360,
-    right: -110,
-    bottom: -120,
-    backgroundColor: '#bcd9ff',
-  },
-  bgBlobPeach: {
-    width: 220,
-    height: 220,
-    left: -80,
-    bottom: 120,
-    backgroundColor: '#cfeaff',
-    opacity: 0.5,
   },
 
   // Loader
@@ -242,7 +222,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#eaf3ff',
   },
 
   // Шапка
@@ -257,21 +236,25 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 25,
     fontWeight: '800',
-    color: '#0b3a5b',
+    color: colors.textPrimary,
     marginBottom: 2,
   },
   headerCount: {
     fontSize: 13,
-    color: '#4f7c98',
+    color: colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     fontWeight: '600',
   },
 
+  listFlex: {
+    flex: 1,
+  },
+
   // Список
   list: {
     paddingHorizontal: 12,
-    paddingBottom: 20,
+    paddingBottom: 120,
     paddingTop: 6,
   },
   listEmpty: {
@@ -281,10 +264,10 @@ const styles = StyleSheet.create({
 
   // Карточка события
   card: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: colors.cardGlass,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
     marginBottom: 12,
     flexDirection: 'row',
     alignItems: 'center',
@@ -299,7 +282,7 @@ const styles = StyleSheet.create({
     width: 90,
     height: 90,
     borderRadius: 12,
-    backgroundColor: '#e5e5ea',
+    backgroundColor: colors.imagePlaceholder,
     marginRight: 12,
   },
   content: {
@@ -310,13 +293,13 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0b3a5b',
+    color: colors.textPrimary,
     lineHeight: 20,
     marginBottom: 4,
   },
   description: {
     fontSize: 13,
-    color: '#4f7c98',
+    color: colors.textSecondary,
     lineHeight: 18,
     marginBottom: 6,
   },
@@ -326,7 +309,7 @@ const styles = StyleSheet.create({
   },
   dateText: {
     fontSize: 13,
-    color: '#168bd6',
+    color: colors.accentDeep,
     fontWeight: '500',
   },
 
@@ -335,11 +318,11 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: colors.cardGlassMid,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.06,
@@ -348,7 +331,7 @@ const styles = StyleSheet.create({
   },
   removeIcon: {
     fontSize: 24,
-    color: '#ff3b30',
+    color: colors.danger,
   },
 
   // Empty state
@@ -361,9 +344,9 @@ const styles = StyleSheet.create({
     width: 120,
     height: 120,
     borderRadius: 60,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: colors.cardGlassStrong,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.55)',
+    borderColor: colors.borderGlassSoft,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 24,
@@ -371,13 +354,14 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#0b3a5b',
+    color: colors.textPrimary,
     marginBottom: 8,
   },
   emptyText: {
     fontSize: 15,
-    color: '#4f7c98',
+    color: colors.textSecondary,
     textAlign: 'center',
     lineHeight: 22,
   },
 });
+}

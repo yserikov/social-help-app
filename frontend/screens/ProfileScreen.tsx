@@ -18,6 +18,8 @@ import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Icon, { Icons } from '../components/Icons';
 import LiquidGlass from '../components/LiquidGlass';
+import ScreenBackground from '../components/ScreenBackground';
+import { useAppTheme, type AppTheme } from '../theme/AppThemeContext';
 
 import {
   getProfile,
@@ -35,6 +37,7 @@ type RootStackParamList = {
   Login: undefined;
   MyRating: undefined;
   Applications: undefined;
+  Settings: undefined;
 };
 
 type NavProp = StackNavigationProp<RootStackParamList>;
@@ -59,6 +62,8 @@ type Interest = { id: number; name: string };
 
 export default function ProfileScreen() {
   const navigation = useNavigation<NavProp>();
+  const theme = useAppTheme();
+  const styles = useMemo(() => createProfileStyles(theme), [theme.themeId]);
 
   // ✅ Заглушки для презентации (используются, если реальные данные пустые/0)
   const DEMO_STATS = useMemo(
@@ -266,23 +271,30 @@ export default function ProfileScreen() {
 
   if (loadingProfile) {
     return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator size="large" color="#007bff" />
-      </View>
+      <ScreenBackground>
+        <View style={[styles.scroll, { justifyContent: 'center', alignItems: 'center' }]}>
+          <ActivityIndicator size="large" color={theme.colors.accent} />
+        </View>
+      </ScreenBackground>
     );
   }
 
   return (
     <>
+      <ScreenBackground>
       <ScrollView
-        style={styles.container}
+        style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <View style={[styles.bgBlob, styles.bgBlobBlue]} />
-        <View style={[styles.bgBlob, styles.bgBlobPink]} />
-        <View style={[styles.bgBlob, styles.bgBlobPeach]} />
-
+        <TouchableOpacity
+          style={styles.settingsBtn}
+          onPress={() => navigation.navigate('Settings')}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          activeOpacity={0.75}
+        >
+          <Icon type={Icons.Feather} name="settings" size={22} color={theme.colors.textPrimary} />
+        </TouchableOpacity>
         {/* Шапка профиля */}
         <View style={styles.header}>
           <TouchableOpacity onPress={pickImage} activeOpacity={0.8}>
@@ -333,7 +345,7 @@ export default function ProfileScreen() {
           </View>
 
           {loadingInterests ? (
-            <ActivityIndicator color="#007bff" style={{ marginTop: 8 }} />
+            <ActivityIndicator color={theme.colors.accent} style={{ marginTop: 8 }} />
           ) : myInterestNames.length > 0 ? (
             <View style={styles.chipsWrap}>
               {myInterestNames.slice(0, 8).map((name) => (
@@ -362,7 +374,7 @@ export default function ProfileScreen() {
             activeOpacity={0.7}
           >
             <View style={styles.menuIconContainer}>
-              <Icon type={Icons.Feather} name="clipboard" color="#168bd6" size={20} />
+              <Icon type={Icons.Feather} name="clipboard" color={theme.colors.accentDeep} size={20} />
             </View>
             <Text style={styles.menuText}>Заявки</Text>
             <Text style={styles.menuArrow}>›</Text>
@@ -376,7 +388,7 @@ export default function ProfileScreen() {
             activeOpacity={0.7}
           >
             <View style={styles.menuIconContainer}>
-              <Icon type={Icons.Feather} name="target" color="#168bd6" size={20} />
+              <Icon type={Icons.Feather} name="target" color={theme.colors.accentDeep} size={20} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.menuText}>Интересы</Text>
@@ -398,7 +410,7 @@ export default function ProfileScreen() {
             activeOpacity={0.7}
           >
             <View style={styles.menuIconContainer}>
-              <Icon type={Icons.Feather} name="calendar" color="#168bd6" size={20} />
+              <Icon type={Icons.Feather} name="calendar" color={theme.colors.accentDeep} size={20} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.menuText}>Откликнутые события</Text>
@@ -419,7 +431,7 @@ export default function ProfileScreen() {
             activeOpacity={0.7}
           >
             <View style={styles.menuIconContainer}>
-              <Icon type={Icons.Feather} name="star" color="#168bd6" size={20} />
+              <Icon type={Icons.Feather} name="star" color={theme.colors.accentDeep} size={20} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.menuText}>Мои баллы</Text>
@@ -437,7 +449,7 @@ export default function ProfileScreen() {
             activeOpacity={0.7}
           >
             <View style={styles.menuIconContainer}>
-              <Icon type={Icons.Feather} name="award" color="#168bd6" size={20} />
+              <Icon type={Icons.Feather} name="award" color={theme.colors.accentDeep} size={20} />
             </View>
             <Text style={styles.menuText}>Мой рейтинг</Text>
             <Text style={styles.menuArrow}>›</Text>
@@ -451,7 +463,7 @@ export default function ProfileScreen() {
             activeOpacity={0.7}
           >
             <View style={styles.menuIconContainer}>
-              <Icon type={Icons.Feather} name="log-out" color="#ff5e57" size={20} />
+              <Icon type={Icons.Feather} name="log-out" color={theme.colors.danger} size={20} />
             </View>
             <Text style={[styles.menuText, styles.logoutText]}>Выйти из аккаунта</Text>
             <Text style={styles.menuArrow}>›</Text>
@@ -463,7 +475,7 @@ export default function ProfileScreen() {
           <View style={styles.contentSection}>
             <Text style={styles.sectionTitle}>Откликнутые события</Text>
             {loadingEvents ? (
-              <ActivityIndicator style={{ marginTop: 20 }} color="#007bff" />
+              <ActivityIndicator style={{ marginTop: 20 }} color={theme.colors.accent} />
             ) : events.length > 0 ? (
               <View style={styles.eventsGrid}>
                 {events.map((item) => (
@@ -507,7 +519,7 @@ export default function ProfileScreen() {
             <Text style={styles.sectionTitle}>История баллов</Text>
             <View style={styles.pointsCard}>
               <View style={styles.pointsIconContainer}>
-              <Icon type={Icons.Feather} name="star" color="#168bd6" size={40} />
+              <Icon type={Icons.Feather} name="star" color={theme.colors.accentDeep} size={40} />
               </View>
               {/* ✅ и тут заглушка */}
               <Text style={styles.pointsValue}>{uiPoints}</Text>
@@ -521,6 +533,7 @@ export default function ProfileScreen() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
+      </ScreenBackground>
 
       {/* ✅ Модалка выбора интересов */}
       <Modal visible={interestModalOpen} animationType="fade" transparent>
@@ -558,7 +571,7 @@ export default function ProfileScreen() {
                       <Icon
                         type={Icons.Feather}
                         name={selected ? 'check-circle' : 'circle'}
-                        color={selected ? '#168bd6' : '#9eb8cb'}
+                        color={selected ? theme.colors.accentDeep : theme.colors.textMuted}
                         size={18}
                       />
                     </TouchableOpacity>
@@ -594,22 +607,26 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#eaf3ff' },
-  scrollContent: { paddingBottom: 120 },
-  loaderContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#eaf3ff' },
-  bgBlob: { position: 'absolute', borderRadius: 999, opacity: 0.55 },
-  bgBlobBlue: { width: 320, height: 320, top: -120, left: -100, backgroundColor: '#9cd3ff' },
-  bgBlobPink: { width: 360, height: 360, right: -110, bottom: -120, backgroundColor: '#bcd9ff' },
-  bgBlobPeach: { width: 220, height: 220, left: -80, bottom: 120, backgroundColor: '#cfeaff', opacity: 0.5 },
+function createProfileStyles(theme: AppTheme) {
+  const { colors } = theme;
+  return StyleSheet.create({
+  scroll: { flex: 1, minHeight: 0 },
+  scrollContent: { paddingBottom: 120, position: 'relative' },
+  settingsBtn: {
+    position: 'absolute',
+    top: 4,
+    right: 8,
+    zIndex: 20,
+    padding: 8,
+  },
 
   header: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: colors.cardGlass,
     marginHorizontal: 14,
     marginTop: 14,
     borderRadius: 26,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
     paddingTop: 28,
     paddingBottom: 20,
     alignItems: 'center',
@@ -620,7 +637,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   avatarContainer: { position: 'relative', marginBottom: 12 },
-  avatar: { width: 100, height: 100, borderRadius: 50, backgroundColor: '#d8e7f3' },
+  avatar: { width: 100, height: 100, borderRadius: 50, backgroundColor: colors.imagePlaceholder },
   editBadge: {
     position: 'absolute',
     right: 0,
@@ -628,29 +645,29 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#168bd6',
+    backgroundColor: colors.accentDeep,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 3,
     borderColor: '#fff',
   },
   editIcon: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  username: { fontSize: 24, fontWeight: '800', color: '#0b3a5b', marginBottom: 4 },
-  email: { fontSize: 15, color: '#4f7c98', marginBottom: 20 },
+  username: { fontSize: 24, fontWeight: '800', color: colors.textPrimary, marginBottom: 4 },
+  email: { fontSize: 15, color: colors.textSecondary, marginBottom: 20 },
 
   statsRow: { flexDirection: 'row', width: '100%', paddingHorizontal: 40, justifyContent: 'space-around', alignItems: 'center' },
   statItem: { flex: 1, alignItems: 'center' },
-  statValue: { fontSize: 20, fontWeight: '800', color: '#0b3a5b', marginBottom: 2 },
-  statLabel: { fontSize: 13, color: '#4f7c98' },
-  statDivider: { width: 1, height: 32, backgroundColor: 'rgba(255,255,255,0.6)' },
+  statValue: { fontSize: 20, fontWeight: '800', color: colors.textPrimary, marginBottom: 2 },
+  statLabel: { fontSize: 13, color: colors.textSecondary },
+  statDivider: { width: 1, height: 32, backgroundColor: colors.borderGlass },
 
   interestsPreview: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: colors.cardGlass,
     marginHorizontal: 14,
     marginTop: 12,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
     paddingHorizontal: 16,
     paddingVertical: 14,
     shadowColor: '#000',
@@ -660,36 +677,36 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   interestsPreviewHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  interestsPreviewTitle: { fontSize: 17, fontWeight: '700', color: '#0b3a5b' },
+  interestsPreviewTitle: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
   editInterestsBtn: {
     paddingVertical: 6,
     paddingHorizontal: 10,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: colors.cardGlassMid,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
   },
-  editInterestsText: { color: '#168bd6', fontWeight: '700' },
-  interestsEmpty: { marginTop: 8, color: '#4f7c98', fontSize: 14 },
+  editInterestsText: { color: colors.accentDeep, fontWeight: '700' },
+  interestsEmpty: { marginTop: 8, color: colors.textSecondary, fontSize: 14 },
   chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   chip: {
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: colors.cardGlassMid,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
   },
-  chipMuted: { backgroundColor: 'rgba(203, 223, 238, 0.95)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
-  chipText: { color: '#0d324c', fontSize: 13, fontWeight: '600' },
+  chipMuted: { backgroundColor: colors.cardGlassStrong, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
+  chipText: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
 
   menuSection: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: colors.cardGlass,
     marginTop: 14,
     marginHorizontal: 14,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.08,
@@ -702,27 +719,27 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: colors.cardGlassMid,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
   },
-  menuText: { flex: 1, fontSize: 17, color: '#0b3a5b' },
-  logoutText: { color: '#ff3b30', fontWeight: '600' },
-  menuSubtext: { fontSize: 13, color: '#4f7c98', marginTop: 2 },
-  menuArrow: { fontSize: 24, color: '#6b9abc', fontWeight: '300' },
-  menuDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.55)', marginLeft: 68 },
+  menuText: { flex: 1, fontSize: 17, color: colors.textPrimary },
+  logoutText: { color: colors.danger, fontWeight: '600' },
+  menuSubtext: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
+  menuArrow: { fontSize: 24, color: colors.textSecondary, fontWeight: '300' },
+  menuDivider: { height: 1, backgroundColor: colors.divider, marginLeft: 68 },
 
   contentSection: { marginTop: 14, paddingHorizontal: 14 },
-  sectionTitle: { fontSize: 20, fontWeight: '800', color: '#0b3a5b', marginBottom: 12 },
+  sectionTitle: { fontSize: 20, fontWeight: '800', color: colors.textPrimary, marginBottom: 12 },
   eventsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   eventCard: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: colors.cardGlass,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
     overflow: 'hidden',
     width: '48%',
     marginBottom: 16,
@@ -732,18 +749,18 @@ const styles = StyleSheet.create({
     shadowRadius: 22,
     elevation: 3,
   },
-  eventImage: { width: '100%', height: 100, backgroundColor: '#d8e7f3' },
+  eventImage: { width: '100%', height: 100, backgroundColor: colors.imagePlaceholder },
   eventContent: { padding: 12 },
-  eventTitle: { fontSize: 15, fontWeight: '700', color: '#0b3a5b', marginBottom: 6, lineHeight: 18 },
-  eventDesc: { fontSize: 13, color: '#4f7c98', marginBottom: 8, lineHeight: 16 },
-  eventDate: { fontSize: 12, color: '#4f7c98', marginBottom: 12 },
-  unrespondBtn: { backgroundColor: '#168bd6', borderRadius: 10, paddingVertical: 8, alignItems: 'center' },
+  eventTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary, marginBottom: 6, lineHeight: 18 },
+  eventDesc: { fontSize: 13, color: colors.textSecondary, marginBottom: 8, lineHeight: 16 },
+  eventDate: { fontSize: 12, color: colors.textSecondary, marginBottom: 12 },
+  unrespondBtn: { backgroundColor: colors.accentDeep, borderRadius: 10, paddingVertical: 8, alignItems: 'center' },
   unrespondText: { color: '#fff', fontSize: 14, fontWeight: '600' },
   pointsCard: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: colors.cardGlass,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
     padding: 24,
     alignItems: 'center',
     shadowColor: '#000',
@@ -756,17 +773,17 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: colors.cardGlassStrong,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.55)',
+    borderColor: colors.divider,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 16,
   },
-  pointsValue: { fontSize: 48, fontWeight: '800', color: '#168bd6', marginBottom: 4 },
-  pointsLabel: { fontSize: 17, color: '#4f7c98', marginBottom: 16 },
-  pointsDescription: { fontSize: 15, color: '#4f7c98', textAlign: 'center', lineHeight: 20 },
-  emptyText: { textAlign: 'center', color: '#4f7c98', fontSize: 15, marginTop: 40 },
+  pointsValue: { fontSize: 48, fontWeight: '800', color: colors.accentDeep, marginBottom: 4 },
+  pointsLabel: { fontSize: 17, color: colors.textSecondary, marginBottom: 16 },
+  pointsDescription: { fontSize: 15, color: colors.textSecondary, textAlign: 'center', lineHeight: 20 },
+  emptyText: { textAlign: 'center', color: colors.textSecondary, fontSize: 15, marginTop: 40 },
 
   modalOverlay: {
     flex: 1,
@@ -776,10 +793,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   modalCard: {
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: colors.cardGlassMid,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.65)',
+    borderColor: colors.borderGlass,
     paddingHorizontal: 16,
     paddingTop: 14,
     width: '100%',
@@ -788,28 +805,28 @@ const styles = StyleSheet.create({
     minHeight: 340,
   },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: '#0b3a5b' },
-  modalClose: { fontSize: 22, color: '#5b84a2', paddingHorizontal: 6, paddingVertical: 4 },
-  modalSubtitle: { color: '#5b84a2', marginBottom: 10 },
-  modalHint: { color: '#5b84a2', marginBottom: 10, fontSize: 12 },
+  modalTitle: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
+  modalClose: { fontSize: 22, color: colors.textSecondary, paddingHorizontal: 6, paddingVertical: 4 },
+  modalSubtitle: { color: colors.textSecondary, marginBottom: 10 },
+  modalHint: { color: colors.textSecondary, marginBottom: 10, fontSize: 12 },
   modalEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 24, paddingHorizontal: 12 },
-  modalEmptyText: { color: '#4f7c98', textAlign: 'center', fontSize: 14, lineHeight: 20 },
+  modalEmptyText: { color: colors.textSecondary, textAlign: 'center', fontSize: 14, lineHeight: 20 },
   interestRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 14,
     paddingHorizontal: 10,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: colors.cardGlassMid,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.5)',
+    borderColor: colors.borderGlassSoft,
   },
   interestRowSelected: { backgroundColor: 'rgba(192, 232, 255, 0.35)', borderColor: 'rgba(120,200,255,0.55)' },
-  interestName: { flex: 1, fontSize: 16, color: '#0d324c' },
+  interestName: { flex: 1, fontSize: 16, color: colors.textPrimary },
   interestNameSelected: { fontWeight: '700' },
-  modalDivider: { height: 1, backgroundColor: '#dbeaf6' },
+  modalDivider: { height: 1, backgroundColor: colors.divider },
   saveBtn: {
-    backgroundColor: '#168bd6',
+    backgroundColor: colors.accentDeep,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',
@@ -818,3 +835,4 @@ const styles = StyleSheet.create({
   },
   saveBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
 });
+}

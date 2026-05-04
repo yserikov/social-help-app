@@ -2,7 +2,17 @@
 import 'react-native-get-random-values';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { SafeAreaView, StyleSheet, View, TouchableOpacity, Text, ActivityIndicator, Animated, LayoutChangeEvent } from 'react-native';
+import {
+  SafeAreaView,
+  StyleSheet,
+  View,
+  TouchableOpacity,
+  Text,
+  ActivityIndicator,
+  Animated,
+  LayoutChangeEvent,
+  Platform,
+} from 'react-native';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createStackNavigator, CardStyleInterpolators } from '@react-navigation/stack';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -25,8 +35,10 @@ import MyEventDetailScreen from './screens/MyEventDetailScreen';
 import CreateEventScreen from './screens/CreateEventScreen';
 import ApplicationsScreen from './screens/ApplicationsScreen';
 import CreatorEventsScreen from './screens/CreatorEventsScreen';
+import SettingsScreen from './screens/SettingsScreen';
 import { getProfile, logoutUser } from './api/api';
 import LiquidGlass from './components/LiquidGlass';
+import { AppThemeProvider, useAppTheme } from './theme/AppThemeContext';
 
 export type RootStackParamList = {
   Login: undefined;
@@ -36,7 +48,7 @@ export type RootStackParamList = {
   Recommended: undefined;
 
   EventDetail: { item: any };
-  Map: { eventCoordinates: string; eventName: string };
+  Map: { eventCoordinates?: string; eventName?: string; eventId?: number };
 
   Announcements: undefined;
   Profile: undefined;
@@ -48,6 +60,7 @@ export type RootStackParamList = {
   MyEventDetail: { item: any };
   CreateEvent: undefined;
   Applications: undefined;
+  Settings: undefined;
 
   CreatorEvents: { creatorId: number; creatorName?: string };
 };
@@ -113,6 +126,7 @@ const ROUTE_TO_TAB: Partial<Record<keyof RootStackParamList, keyof RootStackPara
   MyEventDetail: 'Announcements',
   Applications: 'Profile',
   MyRating: 'Profile',
+  Settings: 'Profile',
   CreatorEvents: 'Events',
   Map: 'Events',
 };
@@ -120,6 +134,7 @@ const ROUTE_TO_TAB: Partial<Record<keyof RootStackParamList, keyof RootStackPara
 const HIDE_TAB_BAR_ROUTES: Array<keyof RootStackParamList> = ['Login', 'Register'];
 
 const BottomTabBar = ({ currentRoute }: { currentRoute?: keyof RootStackParamList }) => {
+  const { colors } = useAppTheme();
   const activeRoute = currentRoute || 'Events';
   const activeIndex = Math.max(0, tabs.findIndex((tab) => tab.route === activeRoute));
   const [tabBarWidth, setTabBarWidth] = useState(0);
@@ -160,7 +175,10 @@ const BottomTabBar = ({ currentRoute }: { currentRoute?: keyof RootStackParamLis
   };
 
   return (
-    <View style={styles.tabBarContainer} pointerEvents="box-none">
+    <View
+      style={[styles.tabBarContainer, Platform.OS === 'web' && styles.tabBarContainerWeb]}
+      pointerEvents="box-none"
+    >
       <LiquidGlass
         style={styles.tabBarShell}
         intensity={30}
@@ -189,7 +207,7 @@ const BottomTabBar = ({ currentRoute }: { currentRoute?: keyof RootStackParamLis
 
           {tabs.map((tab, idx) => {
             const isActive = idx === activeIndex;
-            const color = isActive ? (tab.activeColor || '#007bff') : '#2b160f';
+            const color = isActive ? (tab.activeColor ?? colors.accent) : colors.textPrimary;
             const progress = animatedValues[idx];
             const iconScale = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 1.18] });
             const iconTranslateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
@@ -229,49 +247,36 @@ const BottomTabBar = ({ currentRoute }: { currentRoute?: keyof RootStackParamLis
   );
 };
 
-export default function App() {
-  const [bootstrapping, setBootstrapping] = useState(true);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+function ThemedBootView() {
+  const { colors } = useAppTheme();
+  return (
+    <SafeAreaView style={[styles.container, styles.centered, { backgroundColor: colors.background }]}>
+      <ActivityIndicator size="large" color={colors.accent} />
+    </SafeAreaView>
+  );
+}
+
+function ThemedMainApp({ isAuthenticated }: { isAuthenticated: boolean }) {
   const [routeName, setRouteName] = useState<string | undefined>(undefined);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const token = await AsyncStorage.getItem('token');
-        if (!token) {
-          setIsAuthenticated(false);
-          return;
-        }
-
-        await getProfile();
-        setIsAuthenticated(true);
-      } catch (error) {
-        await logoutUser();
-        setIsAuthenticated(false);
-      } finally {
-        setBootstrapping(false);
-      }
-    })();
-  }, []);
-
-  if (bootstrapping) {
-    return (
-      <SafeAreaView style={[styles.container, styles.centered]}>
-        <ActivityIndicator size="large" color="#007bff" />
-      </SafeAreaView>
-    );
-  }
+  const { colors } = useAppTheme();
 
   return (
-    <SafeAreaView style={styles.container}>
-      <NavigationContainer
-        ref={navigationRef}
-        onReady={() => setRouteName(navigationRef.getCurrentRoute()?.name)}
-        onStateChange={() => setRouteName(navigationRef.getCurrentRoute()?.name)}
-      >
+    <SafeAreaView
+      style={[styles.container, Platform.OS === 'web' && styles.containerWeb, { backgroundColor: colors.background }]}
+    >
+      <View style={styles.navigationRoot}>
+        <NavigationContainer
+          ref={navigationRef}
+          onReady={() => setRouteName(navigationRef.getCurrentRoute()?.name)}
+          onStateChange={() => setRouteName(navigationRef.getCurrentRoute()?.name)}
+        >
+          <View style={styles.navShell}>
         <Stack.Navigator
           initialRouteName={isAuthenticated ? 'Events' : 'Login'}
           screenOptions={({ route }) => ({
+            ...(Platform.OS === 'web'
+              ? { cardStyle: { flex: 1, minHeight: 0 } }
+              : {}),
             headerStyle: {
               borderBottomWidth: 0,
               elevation: 0,
@@ -322,10 +327,14 @@ export default function App() {
           <Stack.Screen
             name="EventDetail"
             component={EventDetailScreen}
-            options={{ headerShown: true, title: 'Детали события' }}
+            options={{
+              headerShown: false,
+              gestureEnabled: true,
+              animation: 'none',
+            }}
           />
 
-          <Stack.Screen name="Map" component={MapScreen} options={{ headerShown: true, title: 'Карта' }} />
+          <Stack.Screen name="Map" component={MapScreen} options={{ headerShown: false }} />
 
           <Stack.Screen
             name="Announcements"
@@ -334,6 +343,8 @@ export default function App() {
           />
 
           <Stack.Screen name="Profile" component={ProfileScreen} options={{ headerShown: false }} />
+
+          <Stack.Screen name="Settings" component={SettingsScreen} options={{ headerShown: false }} />
 
           <Stack.Screen name="Favorites" component={FavoritesScreen} options={{ headerShown: false }} />
 
@@ -353,19 +364,23 @@ export default function App() {
           <Stack.Screen
             name="MyRating"
             component={MyRatingScreen}
-            options={{ headerShown: true, title: 'Мой рейтинг' }}
+            options={{ headerShown: false }}
           />
 
           <Stack.Screen
             name="CreatorEvents"
             component={CreatorEventsScreen}
-            options={{ headerShown: true, title: 'Мероприятия организатора' }}
+            options={{ headerShown: false }}
           />
 
           <Stack.Screen
             name="MyEventDetail"
             component={MyEventDetailScreen}
-            options={{ headerShown: true, title: 'Моё событие' }}
+            options={{
+              headerShown: false,
+              gestureEnabled: true,
+              animation: 'none',
+            }}
           />
 
           <Stack.Screen
@@ -377,28 +392,83 @@ export default function App() {
           <Stack.Screen
             name="Applications"
             component={ApplicationsScreen}
-            options={{ headerShown: true, title: 'Заявки' }}
+            options={{ headerShown: false }}
           />
         </Stack.Navigator>
+          </View>
 
-        {routeName && !HIDE_TAB_BAR_ROUTES.includes(routeName as keyof RootStackParamList) && (
-          <BottomTabBar
-            currentRoute={
-              (TAB_ROUTES.includes(routeName as keyof RootStackParamList)
-                ? (routeName as keyof RootStackParamList)
-                : ROUTE_TO_TAB[routeName as keyof RootStackParamList]) ?? 'Events'
-            }
-          />
-        )}
-      </NavigationContainer>
+          {routeName && !HIDE_TAB_BAR_ROUTES.includes(routeName as keyof RootStackParamList) && (
+            <BottomTabBar
+              currentRoute={
+                (TAB_ROUTES.includes(routeName as keyof RootStackParamList)
+                  ? (routeName as keyof RootStackParamList)
+                  : ROUTE_TO_TAB[routeName as keyof RootStackParamList]) ?? 'Events'
+              }
+            />
+          )}
+        </NavigationContainer>
+      </View>
     </SafeAreaView>
+  );
+}
+
+export default function App() {
+  const [bootstrapping, setBootstrapping] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const token = await AsyncStorage.getItem('token');
+        if (!token) {
+          setIsAuthenticated(false);
+          return;
+        }
+
+        await getProfile();
+        setIsAuthenticated(true);
+      } catch (error) {
+        await logoutUser();
+        setIsAuthenticated(false);
+      } finally {
+        setBootstrapping(false);
+      }
+    })();
+  }, []);
+
+  return (
+    <AppThemeProvider>
+      {bootstrapping ? <ThemedBootView /> : <ThemedMainApp isAuthenticated={isAuthenticated} />}
+    </AppThemeProvider>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#eaf3ff',
+    minHeight: 0,
+  },
+  /**
+   * Web: фиксируем высоту окна и не даём скроллить document (таб-бар fixed).
+   * minHeight: 0 — иначе flex-цепочка не сжимается и FlatList внутри не получает скролл.
+   */
+  containerWeb: {
+    height: '100vh',
+    maxHeight: '100vh',
+    minHeight: 0,
+    overflow: 'hidden',
+  },
+  /** Обертка вокруг NavigationContainer: flex + minHeight 0 обязательны для web + скролл */
+  navigationRoot: {
+    flex: 1,
+    minHeight: 0,
+    width: '100%',
+  },
+  navShell: {
+    flex: 1,
+    minHeight: 0,
+    width: '100%',
+    ...(Platform.OS === 'web' ? {} : { overflow: 'hidden' }),
   },
   centered: {
     justifyContent: 'center',
@@ -416,6 +486,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingTop: 0,
     paddingBottom: 0,
+  },
+  tabBarContainerWeb: {
+    position: 'fixed',
   },
 
   tabBarShell: {

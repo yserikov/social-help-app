@@ -14,7 +14,9 @@ import {
 import { useNavigation, NavigationProp } from '@react-navigation/native';
 
 import Icon, { Icons } from '../components/Icons';
+import ScreenBackground from '../components/ScreenBackground';
 import { API_URL, getEvents, getProfile } from '../api/api';
+import { useAppTheme, type AppTheme } from '../theme/AppThemeContext';
 
 type EventItem = {
   id: number;
@@ -43,6 +45,8 @@ const imageUrl = (img_link?: string) => {
 
 export default function AnnouncementsScreen() {
   const navigation = useNavigation<NavigationProp<any>>();
+  const theme = useAppTheme();
+  const styles = useMemo(() => createAnnouncementsStyles(theme), [theme]);
 
   const [me, setMe] = useState<Me | null>(null);
   const [events, setEvents] = useState<EventItem[]>([]);
@@ -169,7 +173,7 @@ export default function AnnouncementsScreen() {
 
           {item.address && (
             <View style={styles.locationRow}>
-              <Icon type={Icons.Feather} name="map-pin" color="#8e8e93" size={12} />
+              <Icon type={Icons.Feather} name="map-pin" color={theme.colors.textMuted} size={12} />
               <Text style={styles.locationText} numberOfLines={1}>
                 {item.address}
               </Text>
@@ -177,7 +181,7 @@ export default function AnnouncementsScreen() {
           )}
 
           <View style={styles.dateRow}>
-            <Icon type={Icons.Feather} name="calendar" color="#007bff" size={12} />
+            <Icon type={Icons.Feather} name="calendar" color={theme.colors.accent} size={12} />
             <Text style={styles.dateText}>
               {new Date(item.date_time).toLocaleString('ru-RU', {
                 day: 'numeric',
@@ -199,18 +203,17 @@ export default function AnnouncementsScreen() {
 
   if (loading) {
     return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator size="large" color="#007bff" />
-      </View>
+      <ScreenBackground>
+        <View style={[styles.shell, { justifyContent: 'center', alignItems: 'center' }]}>
+          <ActivityIndicator size="large" color={theme.colors.accent} />
+        </View>
+      </ScreenBackground>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <View style={[styles.bgBlob, styles.bgBlobBlue]} />
-      <View style={[styles.bgBlob, styles.bgBlobPink]} />
-      <View style={[styles.bgBlob, styles.bgBlobPeach]} />
-
+    <ScreenBackground>
+      <View style={styles.shell}>
       {/* Шапка */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Мои события</Text>
@@ -222,17 +225,17 @@ export default function AnnouncementsScreen() {
       {/* Поиск */}
       <View style={styles.searchContainer}>
         <View style={styles.searchBar}>
-          <Icon type={Icons.Feather} name="search" color="#8e8e93" size={16} />
+          <Icon type={Icons.Feather} name="search" color={theme.colors.textMuted} size={16} />
           <TextInput
             style={styles.searchInput}
             placeholder="Поиск событий"
-            placeholderTextColor="#8e8e93"
+            placeholderTextColor={theme.colors.textMuted}
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
           {searchQuery.length > 0 && (
             <TouchableOpacity onPress={() => setSearchQuery('')} activeOpacity={0.7}>
-              <Icon type={Icons.Feather} name="x-circle" color="#8e8e93" size={16} />
+              <Icon type={Icons.Feather} name="x-circle" color={theme.colors.textMuted} size={16} />
             </TouchableOpacity>
           )}
         </View>
@@ -242,6 +245,7 @@ export default function AnnouncementsScreen() {
       {/* Список событий */}
       <FlatList
         key="cols-2"
+        style={styles.listFlex}
         data={myEvents}
         renderItem={renderItem}
         keyExtractor={(e) => e.id.toString()}
@@ -256,13 +260,13 @@ export default function AnnouncementsScreen() {
           <RefreshControl 
             refreshing={refreshing} 
             onRefresh={onRefresh}
-            tintColor="#007bff"
+            tintColor={theme.colors.accent}
           />
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <View style={styles.emptyIconContainer}>
-              <Icon type={Icons.Feather} name="calendar" color="#6ea7cf" size={52} />
+              <Icon type={Icons.Feather} name="calendar" color={theme.colors.accent} size={52} />
             </View>
             <Text style={styles.emptyTitle}>Нет событий</Text>
             <Text style={styles.emptyText}>
@@ -279,45 +283,21 @@ export default function AnnouncementsScreen() {
         onPress={onCreatePress} 
         activeOpacity={0.85}
       >
-        <Icon type={Icons.Feather} name="plus" color="#168bd6" size={24} />
+        <Icon type={Icons.Feather} name="plus" color={theme.colors.accentDeep} size={24} />
         <Text style={styles.createButtonText}>Создать событие</Text>
       </TouchableOpacity>
-    </View>
+      </View>
+    </ScreenBackground>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
+function createAnnouncementsStyles(theme: AppTheme) {
+  const { colors } = theme;
+  return StyleSheet.create({
+  shell: {
     flex: 1,
-    backgroundColor: '#eaf3ff',
+    minHeight: 0,
     overflow: 'hidden',
-  },
-  bgBlob: {
-    position: 'absolute',
-    borderRadius: 999,
-    opacity: 0.55,
-  },
-  bgBlobBlue: {
-    width: 320,
-    height: 320,
-    top: -120,
-    left: -100,
-    backgroundColor: '#9cd3ff',
-  },
-  bgBlobPink: {
-    width: 360,
-    height: 360,
-    right: -110,
-    bottom: -120,
-    backgroundColor: '#bcd9ff',
-  },
-  bgBlobPeach: {
-    width: 220,
-    height: 220,
-    left: -80,
-    bottom: 120,
-    backgroundColor: '#cfeaff',
-    opacity: 0.5,
   },
 
   // Шапка
@@ -332,7 +312,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 25,
     fontWeight: '800',
-    color: '#0b3a5b',
+    color: colors.textPrimary,
   },
   headerActions: {
     flexDirection: 'row',
@@ -340,7 +320,7 @@ const styles = StyleSheet.create({
   },
   headerSubtitle: {
     fontSize: 13,
-    color: '#4f7c98',
+    color: colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     fontWeight: '600',
@@ -353,9 +333,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: colors.cardGlassSearch,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.07,
@@ -365,7 +345,7 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: colors.cardGlassMid,
     borderRadius: 14,
     paddingHorizontal: 12,
     height: 36,
@@ -373,15 +353,19 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 16,
-    color: '#0b3a5b',
+    color: colors.textPrimary,
     marginLeft: 8,
   },
 
 
-  // Список
+  listFlex: {
+    flex: 1,
+  },
+
+  // Список (нижний отступ: плавающая кнопка «Создать» + таб-бар)
   list: {
     paddingHorizontal: 12,
-    paddingBottom: 170,
+    paddingBottom: 220,
   },
   listEmpty: {
     flexGrow: 1,
@@ -393,10 +377,10 @@ const styles = StyleSheet.create({
 
   // Карточки событий
   card: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: colors.cardGlass,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
     overflow: 'hidden',
     width: '48%',
     marginBottom: 12,
@@ -409,7 +393,7 @@ const styles = StyleSheet.create({
   image: {
     width: '100%',
     height: 120,
-    backgroundColor: '#e5e5ea',
+    backgroundColor: colors.imagePlaceholder,
   },
   cardContent: {
     padding: 12,
@@ -417,13 +401,13 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#0b3a5b',
+    color: colors.textPrimary,
     marginBottom: 6,
     lineHeight: 20,
   },
   desc: {
     fontSize: 13,
-    color: '#4f7c98',
+    color: colors.textSecondary,
     marginBottom: 8,
     lineHeight: 18,
   },
@@ -434,7 +418,7 @@ const styles = StyleSheet.create({
   },
   locationText: {
     fontSize: 12,
-    color: '#4f7c98',
+    color: colors.textSecondary,
     marginLeft: 4,
     flex: 1,
   },
@@ -445,7 +429,7 @@ const styles = StyleSheet.create({
   },
   dateText: {
     fontSize: 12,
-    color: '#007bff',
+    color: colors.accent,
     marginLeft: 4,
     fontWeight: '500',
   },
@@ -460,9 +444,9 @@ const styles = StyleSheet.create({
     width: 100,
     height: 100,
     borderRadius: 50,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: colors.cardGlassStrong,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.55)',
+    borderColor: colors.borderGlassSoft,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 20,
@@ -470,12 +454,12 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#0b3a5b',
+    color: colors.textPrimary,
     marginBottom: 8,
   },
   emptyText: {
     fontSize: 15,
-    color: '#8e8e93',
+    color: colors.textMuted,
     textAlign: 'center',
     lineHeight: 22,
   },
@@ -486,10 +470,10 @@ const styles = StyleSheet.create({
     bottom: 104,
     left: 16,
     right: 16,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: colors.cardGlassMid,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
     paddingVertical: 16,
     flexDirection: 'row',
     alignItems: 'center',
@@ -501,9 +485,10 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   createButtonText: {
-    color: '#168bd6',
+    color: colors.accentDeep,
     fontSize: 17,
     fontWeight: '700',
     marginLeft: 8,
   },
 });
+}

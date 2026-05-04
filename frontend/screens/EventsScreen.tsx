@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useAppTheme, type AppTheme } from '../theme/AppThemeContext';
 import {
   View,
   Text,
@@ -18,14 +19,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { liquidGlassWebBlur } from '../components/LiquidGlass';
-
+import ScreenBackground from '../components/ScreenBackground';
 import {
   getEvents,
   getRespondedEvents,
+  getPendingJoinEventIds,
   getFavorites,
   addFavorite,
   removeFavorite,
   createJoinRequest,
+  withdrawJoinRequest,
   API_URL,
 } from '../api/api';
 
@@ -61,6 +64,8 @@ const buildImageUrl = (img?: string) => {
 
 export default function EventsScreen() {
   const navigation = useNavigation<NavigationProp>();
+  const theme = useAppTheme();
+  const styles = useMemo(() => createEventsStyles(theme), [theme.themeId]);
 
   const [events, setEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,15 +80,17 @@ export default function EventsScreen() {
 
   const loadData = async () => {
     try {
-      const [data, resp, favs] = await Promise.all([
+      const [data, resp, favs, pendingIds] = await Promise.all([
         getEvents({ search: searchQuery, date_filter: dateFilter }),
         getRespondedEvents(),
         getFavorites(),
+        getPendingJoinEventIds(),
       ]);
 
       setEvents(data?.events || []);
       setRespondedSet(new Set((resp || []).map((e: any) => e.id)));
       setFavoriteSet(new Set((favs || []).map((e: any) => e.id)));
+      setPendingSet(new Set(pendingIds || []));
     } catch (err) {
       console.error(err);
       Alert.alert('Ошибка', 'Не удалось загрузить данные');
@@ -146,14 +153,20 @@ export default function EventsScreen() {
         Alert.alert('Вы уже участник', 'Вы уже приняты в это событие');
         return;
       }
-      if (pendingSet.has(eventId)) {
-        Alert.alert('Заявка уже отправлена', 'Ожидайте решения создателя');
-        return;
-      }
 
       const token = await AsyncStorage.getItem('token');
       if (!token) {
         Alert.alert('Ошибка', 'Токен не найден. Войдите заново.');
+        return;
+      }
+
+      if (pendingSet.has(eventId)) {
+        await withdrawJoinRequest(eventId, token);
+        setPendingSet((prev) => {
+          const s = new Set(prev);
+          s.delete(eventId);
+          return s;
+        });
         return;
       }
 
@@ -168,7 +181,8 @@ export default function EventsScreen() {
       Alert.alert('Заявка отправлена', 'Создателю события отправлено уведомление');
     } catch (e: any) {
       console.error(e);
-      Alert.alert('Ошибка', 'Не удалось отправить заявку');
+      const msg = pendingSet.has(eventId) ? 'Не удалось отозвать заявку' : 'Не удалось отправить заявку';
+      Alert.alert('Ошибка', msg);
     }
   };
 
@@ -184,7 +198,6 @@ export default function EventsScreen() {
     const uri = buildImageUrl(item.img_link);
 
     const buttonText = responded ? 'Участник' : pending ? 'Отправлено' : 'Откликнуться';
-    const buttonDisabled = responded || pending;
 
     return (
       <TouchableOpacity
@@ -207,57 +220,70 @@ export default function EventsScreen() {
         >
           <MaterialCommunityIcons
             name={favorited ? 'heart' : 'heart-outline'}
-            color={favorited ? '#ff3b30' : '#fff'}
+            color={favorited ? theme.colors.danger : theme.colors.textPrimary}
             size={24}
           />
         </TouchableOpacity>
 
         <View style={styles.cardContent}>
-          <Text style={styles.title} numberOfLines={2}>
-            {item.name}
-          </Text>
-
-          {item.description ? (
-            <Text style={styles.desc} numberOfLines={2}>
-              {item.description}
-            </Text>
-          ) : null}
-
-          {item.address && (
-            <View style={styles.locationRow}>
-              <Icon type={Icons.Feather} name="map-pin" color="#8e8e93" size={12} />
-              <Text style={styles.locationText} numberOfLines={1}>
-                {item.address}
+          <View style={styles.cardTop}>
+            <View style={styles.titleSlot}>
+              <Text style={styles.title} numberOfLines={2}>
+                {item.name}
               </Text>
             </View>
-          )}
 
-          <View style={styles.dateRow}>
-            <Icon type={Icons.Feather} name="calendar" color="#007bff" size={12} />
-            <Text style={styles.dateText}>
-              {new Date(item.date_time).toLocaleString('ru-RU', {
-                day: 'numeric',
-                month: 'short',
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
-            </Text>
+            <View style={styles.descSlot}>
+              <Text style={styles.desc} numberOfLines={2}>
+                {item.description?.trim() ? item.description : '\u00a0'}
+              </Text>
+            </View>
+
+            <View style={styles.locationRow}>
+              <Icon type={Icons.Feather} name="map-pin" color={theme.colors.textMuted} size={12} />
+              <Text style={styles.locationText} numberOfLines={1}>
+                {item.address?.trim() ? item.address : ' '}
+              </Text>
+            </View>
+
+            <View style={styles.dateRow}>
+              <Icon type={Icons.Feather} name="calendar" color={theme.colors.accent} size={12} />
+              <Text style={styles.dateText}>
+                {new Date(item.date_time).toLocaleString('ru-RU', {
+                  day: 'numeric',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </Text>
+            </View>
           </View>
 
           <TouchableOpacity
             style={[
               styles.joinButton,
-              buttonDisabled ? styles.joinButtonDisabled : styles.joinButtonActive,
+              responded
+                ? styles.joinButtonDisabled
+                : pending
+                  ? styles.joinButtonDisabled
+                  : styles.joinButtonActive,
             ]}
             onPress={(e) => {
               e.stopPropagation();
-              if (!buttonDisabled) handleJoinRequest(item.id);
+              if (!responded) handleJoinRequest(item.id);
             }}
             activeOpacity={0.7}
-            disabled={buttonDisabled}
+            disabled={responded}
             delayPressIn={90}
           >
-            <Text style={styles.joinButtonText}>{buttonText}</Text>
+            <Text
+              style={[
+                styles.joinButtonText,
+                (responded || pending) && styles.joinButtonTextDisabled,
+              ]}
+            >
+              {buttonText}
+            </Text>
           </TouchableOpacity>
         </View>
       </TouchableOpacity>
@@ -266,18 +292,17 @@ export default function EventsScreen() {
 
   if (loading && events.length === 0) {
     return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator size="large" color="#007bff" />
-      </View>
+      <ScreenBackground>
+        <View style={[styles.shell, { justifyContent: 'center', alignItems: 'center' }]}>
+          <ActivityIndicator size="large" color={theme.colors.accent} />
+        </View>
+      </ScreenBackground>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <View pointerEvents="none" style={[styles.bgBlob, styles.bgBlobBlue]} />
-      <View pointerEvents="none" style={[styles.bgBlob, styles.bgBlobPink]} />
-      <View pointerEvents="none" style={[styles.bgBlob, styles.bgBlobPeach]} />
-
+    <ScreenBackground>
+      <View style={styles.shell}>
       {/* Шапка */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>События</Text>
@@ -287,7 +312,7 @@ export default function EventsScreen() {
             style={styles.headerIconButton}
             activeOpacity={0.7}
           >
-            <Icon type={Icons.Feather} name="star" color="#0b3a5b" size={21} />
+            <Icon type={Icons.Feather} name="star" color={theme.colors.textPrimary} size={21} />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -295,7 +320,7 @@ export default function EventsScreen() {
             style={styles.headerIconButton}
             activeOpacity={0.7}
           >
-            <Icon type={Icons.Feather} name="bell" color="#0b3a5b" size={21} />
+            <Icon type={Icons.Feather} name="bell" color={theme.colors.textPrimary} size={21} />
           </TouchableOpacity>
         </View>
       </View>
@@ -305,17 +330,17 @@ export default function EventsScreen() {
         <View style={styles.searchGlassHighlight} />
 
         <View style={[styles.searchBar, liquidGlassWebBlur(16)]}>
-          <Icon type={Icons.Feather} name="search" color="#8e8e93" size={16} />
+          <Icon type={Icons.Feather} name="search" color={theme.colors.textMuted} size={16} />
           <TextInput
             style={styles.searchInput}
             placeholder="Поиск событий"
-            placeholderTextColor="#8e8e93"
+            placeholderTextColor={theme.colors.textMuted}
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
           {searchQuery.length > 0 && (
             <TouchableOpacity onPress={() => setSearchQuery('')} activeOpacity={0.7}>
-              <Icon type={Icons.Feather} name="x-circle" color="#8e8e93" size={16} />
+              <Icon type={Icons.Feather} name="x-circle" color={theme.colors.textMuted} size={16} />
             </TouchableOpacity>
           )}
         </View>
@@ -332,7 +357,7 @@ export default function EventsScreen() {
             <Picker.Item label="Месяц" value="month" />
           </Picker>
           <View style={styles.filterButtonContent}>
-            <Icon type={Icons.Feather} name="filter" color="#007bff" size={20} />
+            <Icon type={Icons.Feather} name="filter" color={theme.colors.accent} size={20} />
           </View>
         </View>
       </View>
@@ -350,53 +375,29 @@ export default function EventsScreen() {
         nestedScrollEnabled
         keyboardShouldPersistTaps="handled"
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#007bff" />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.accent} />
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <View style={styles.emptyIconContainer}>
-              <Icon type={Icons.Feather} name="search" color="#6ea7cf" size={52} />
+              <Icon type={Icons.Feather} name="search" color={theme.colors.accent} size={52} />
             </View>
             <Text style={styles.emptyTitle}>Событий не найдено</Text>
             <Text style={styles.emptyText}>Попробуйте изменить фильтры поиска</Text>
           </View>
         }
       />
-    </View>
+      </View>
+    </ScreenBackground>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
+function createEventsStyles(theme: AppTheme) {
+  const { colors } = theme;
+  return StyleSheet.create({
+  shell: {
     flex: 1,
-    backgroundColor: '#eaf3ff',
-  },
-  bgBlob: {
-    position: 'absolute',
-    borderRadius: 999,
-    opacity: 0.55,
-  },
-  bgBlobBlue: {
-    width: 320,
-    height: 320,
-    top: -120,
-    left: -100,
-    backgroundColor: '#9cd3ff',
-  },
-  bgBlobPink: {
-    width: 360,
-    height: 360,
-    right: -110,
-    bottom: -120,
-    backgroundColor: '#bcd9ff',
-  },
-  bgBlobPeach: {
-    width: 220,
-    height: 220,
-    left: -80,
-    bottom: 120,
-    backgroundColor: '#cfeaff',
-    opacity: 0.5,
+    minHeight: 0,
   },
 
   // Шапка
@@ -411,7 +412,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 25,
     fontWeight: '800',
-    color: '#0b3a5b',
+    color: colors.textPrimary,
   },
   headerActions: {
     flexDirection: 'row',
@@ -423,9 +424,9 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: colors.cardGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.55)',
+    borderColor: colors.borderGlassSoft,
     marginLeft: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
@@ -439,9 +440,9 @@ const styles = StyleSheet.create({
     marginTop: 10,
     marginHorizontal: 14,
     borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: colors.cardGlassSearch,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
     paddingHorizontal: 16,
     paddingVertical: 10,
     flexDirection: 'row',
@@ -466,10 +467,10 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: colors.cardGlassMid,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.55)',
+    borderColor: colors.borderGlassSoft,
     paddingHorizontal: 12,
     height: 40,
     marginRight: 8,
@@ -477,16 +478,16 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 16,
-    color: '#0d324c',
+    color: colors.textPrimary,
     marginLeft: 8,
   },
   filterButton: {
     width: 40,
     height: 40,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: colors.cardGlassMid,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.55)',
+    borderColor: colors.borderGlassSoft,
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
@@ -519,7 +520,7 @@ const styles = StyleSheet.create({
   },
   list: {
     paddingHorizontal: 12,
-    paddingBottom: 130,
+    paddingBottom: 140,
     paddingTop: 2,
   },
   listEmpty: {
@@ -528,14 +529,17 @@ const styles = StyleSheet.create({
   },
   row: {
     justifyContent: 'space-between',
+    alignItems: 'stretch',
   },
 
   // Карточки событий
   card: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    flexDirection: 'column',
+    alignSelf: 'stretch',
+    backgroundColor: colors.cardGlass,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: colors.borderGlass,
     overflow: 'hidden',
     width: '48%',
     marginBottom: 12,
@@ -548,80 +552,97 @@ const styles = StyleSheet.create({
   image: {
     width: '100%',
     height: 120,
-    backgroundColor: '#e5e5ea',
+    backgroundColor: colors.imagePlaceholder,
   },
   favoriteBtn: {
     position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    top: 4,
+    right: 4,
+    padding: 6,
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 10,
   },
   cardContent: {
+    flex: 1,
     padding: 12,
+    justifyContent: 'space-between',
+    minHeight: 0,
+  },
+  cardTop: {
+    flexGrow: 0,
+  },
+  /** Две строки заголовка — одинаковая высота у всех карточек */
+  titleSlot: {
+    minHeight: 44,
+    marginBottom: 6,
+    justifyContent: 'flex-start',
   },
   title: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0b3a5b',
-    marginBottom: 6,
+    color: colors.textPrimary,
     lineHeight: 20,
+  },
+  /** Две строки описания — всегда занято место */
+  descSlot: {
+    minHeight: 36,
+    marginBottom: 8,
+    justifyContent: 'flex-start',
   },
   desc: {
     fontSize: 13,
-    color: '#4f7c98',
-    marginBottom: 8,
+    color: colors.textSecondary,
     lineHeight: 18,
   },
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 18,
     marginBottom: 6,
   },
   locationText: {
     fontSize: 12,
-    color: '#5a86a3',
+    color: colors.textSecondary,
     marginLeft: 4,
     flex: 1,
   },
   dateRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 12,
+    minHeight: 18,
+    marginBottom: 0,
   },
   dateText: {
     fontSize: 12,
-    color: '#168bd6',
+    color: colors.accentDeep,
     marginLeft: 4,
     fontWeight: '500',
   },
   joinButton: {
+    marginTop: 10,
     paddingVertical: 8,
     borderRadius: 12,
     alignItems: 'center',
   },
   joinButtonActive: {
-    backgroundColor: '#168bd6',
-    shadowColor: '#168bd6',
+    backgroundColor: colors.accentDeep,
+    shadowColor: colors.accentDeep,
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.22,
     shadowRadius: 12,
     elevation: 3,
   },
   joinButtonDisabled: {
-    backgroundColor: 'rgba(203, 223, 238, 0.95)',
+    backgroundColor: colors.cardGlassStrong,
   },
   joinButtonText: {
-    color: '#fff',
+    color: colors.textOnAccent,
     fontSize: 14,
     fontWeight: '600',
+  },
+  joinButtonTextDisabled: {
+    color: colors.textSecondary,
   },
 
   // Empty state
@@ -634,9 +655,9 @@ const styles = StyleSheet.create({
     width: 100,
     height: 100,
     borderRadius: 50,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: colors.cardGlassStrong,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.55)',
+    borderColor: colors.borderGlassSoft,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 20,
@@ -644,12 +665,13 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#0b3a5b',
+    color: colors.textPrimary,
     marginBottom: 8,
   },
   emptyText: {
     fontSize: 15,
-    color: '#4f7c98',
+    color: colors.textSecondary,
     textAlign: 'center',
   },
 });
+}

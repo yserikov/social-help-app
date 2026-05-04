@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -14,6 +14,8 @@ import {
 import { useNavigation, NavigationProp } from "@react-navigation/native";
 import { loginUser } from "../api/api";
 import LiquidGlass, { liquidGlassWebBlur } from "../components/LiquidGlass";
+import { useAppTheme } from "../theme/AppThemeContext";
+import type { ThemeColors } from "../theme/palettes";
 
 type RootStackParamList = {
   Login: undefined;
@@ -29,6 +31,8 @@ export default function LoginScreen() {
   const [passwordFocused, setPasswordFocused] = useState(false);
 
   const navigation = useNavigation<NavigationProp<RootStackParamList>>();
+  const { colors, themeId } = useAppTheme();
+  const styles = useMemo(() => createLoginStyles(colors), [themeId]);
 
   const handleLogin = async () => {
     if (!email || !password) {
@@ -154,10 +158,11 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createLoginStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#eaf3ff",
+    backgroundColor: colors.background,
   },
   glow: {
     position: "absolute",
@@ -169,21 +174,21 @@ const styles = StyleSheet.create({
     left: -100,
     width: 320,
     height: 320,
-    backgroundColor: "#9cd3ff",
+    backgroundColor: colors.blobBlue,
   },
   glowBottom: {
     right: -110,
     bottom: -120,
     width: 360,
     height: 360,
-    backgroundColor: "#bcd9ff",
+    backgroundColor: colors.blobPink,
   },
   glowSide: {
     left: -80,
     bottom: 120,
     width: 220,
     height: 220,
-    backgroundColor: "#cfeaff",
+    backgroundColor: colors.blobPeach,
     opacity: 0.5,
   },
 
@@ -204,7 +209,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 36,
     fontWeight: "900",
-    color: "#0b3a5b",
+    color: colors.textPrimary,
     letterSpacing: 1.6,
     marginBottom: 6,
   },
@@ -264,7 +269,7 @@ const styles = StyleSheet.create({
   },
 
   loginButton: {
-    backgroundColor: "#168bd6",
+    backgroundColor: colors.accentDeep,
     borderRadius: 20,
     paddingVertical: 16,
     alignItems: "center",
@@ -314,3 +319,4 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
 });
+}

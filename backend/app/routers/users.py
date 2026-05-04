@@ -46,6 +46,15 @@ def read_responded_events(
     return crud.get_responded_events(db, current_user.id)
 
 
+@router.get("/me/join-requests/pending", response_model=schemas.PendingJoinEventIds)
+def read_pending_join_event_ids(
+    db: Session = Depends(database.get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ids = crud.get_pending_join_request_event_ids(db, current_user.id)
+    return {"event_ids": ids}
+
+
 @router.get("/me/favorites/", response_model=List[schemas.EventResponse])
 def read_favorites(
         db: Session = Depends(database.get_db),

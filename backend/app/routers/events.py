@@ -24,6 +24,22 @@ ONESIGNAL_REST_KEY = os.getenv("ONESIGNAL_REST_KEY")
 get_db = database.get_db
 
 
+async def save_uploaded_event_image(image: UploadFile) -> str:
+    original_filename = unquote(image.filename or "image.jpg")
+    timestamp = int(time.time())
+    ext = os.path.splitext(original_filename)[1] or ".png"
+    safe_suffix = uuid4().hex[:8]
+    safe_filename = f"{timestamp}_{safe_suffix}{ext}"
+    file_path = os.path.join("static/images", safe_filename)
+
+    os.makedirs("static/images", exist_ok=True)
+
+    with open(file_path, "wb") as buffer:
+        buffer.write(await image.read())
+
+    return f"/static/images/{safe_filename}"
+
+
 @router.get("/recommended", response_model=schemas.EventsList, tags=["events"])
 def get_recommended_events(
     limit: int = Query(20, ge=1, le=100),
@@ -58,6 +74,15 @@ def get_event(
     return ev
 
 
+@router.get("/archived/me-ids", response_model=schemas.PendingJoinEventIds, tags=["events"])
+def get_my_archived_event_ids(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ids = crud.get_archived_event_ids(db, current_user.id)
+    return {"event_ids": ids}
+
+
 @router.post("/", response_model=schemas.EventResponse, tags=["events"])
 async def create_event(
     name: str = Form(...),
@@ -74,19 +99,8 @@ async def create_event(
     img_link: Optional[str] = None
 
     if image and image.filename:
-        original_filename = unquote(image.filename)
-        timestamp = int(time.time())
-        ext = os.path.splitext(original_filename)[1] or ".png"
-        safe_suffix = uuid4().hex[:8]
-        safe_filename = f"{timestamp}_{safe_suffix}{ext}"
-        file_path = os.path.join("static/images", safe_filename)
-
-        os.makedirs("static/images", exist_ok=True)
-
         try:
-            with open(file_path, "wb") as buffer:
-                buffer.write(await image.read())
-            img_link = f"/static/images/{safe_filename}"
+            img_link = await save_uploaded_event_image(image)
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Ошибка сохранения изображения: {str(e)}")
 
@@ -130,14 +144,22 @@ async def create_event(
 
 @router.get("/", response_model=schemas.EventsList, tags=["events"])
 def get_events(
-    search: str | None = Query(None, title="Поисковая строка", example="музыка"),
+    search: str | None = Query(None, title="Поисковая строка", examples=["музыка"]),
     date_filter: str = Query("all", pattern="^(all|today|tomorrow|month)$"),
     offset: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
+    include_archived: bool = Query(False),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    events, total = crud.get_events_filtered(db, search, date_filter, offset, limit)
+    events, total = crud.get_events_filtered(
+        db,
+        search,
+        date_filter,
+        offset,
+        limit,
+        include_archived=include_archived,
+    )
     return {"events": events, "total": total}
 
 
@@ -226,6 +248,58 @@ def update_event(
 
     updated_ev = crud.update_event(db, event_id, payload)
     return updated_ev
+
+
+@router.post("/{event_id}/archive", response_model=schemas.EventResponse, tags=["events"])
+def archive_my_event(
+    event_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ev, status_key = crud.archive_event(db, event_id, current_user.id)
+    if status_key == "not_found":
+        raise HTTPException(status_code=404, detail="Event not found")
+    if status_key == "forbidden":
+        raise HTTPException(status_code=403, detail="Not authorized to archive this event")
+    return ev
+
+
+@router.delete("/{event_id}/archive", response_model=schemas.EventResponse, tags=["events"])
+def unarchive_my_event(
+    event_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ev, status_key = crud.unarchive_event(db, event_id, current_user.id)
+    if status_key == "not_found":
+        raise HTTPException(status_code=404, detail="Event not found")
+    if status_key == "forbidden":
+        raise HTTPException(status_code=403, detail="Not authorized to unarchive this event")
+    return ev
+
+
+@router.patch("/{event_id}/image/", response_model=schemas.EventResponse, tags=["events"])
+async def update_event_image(
+    event_id: int,
+    image: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ev = crud.get_event_by_id(db, event_id)
+    if not ev:
+        raise HTTPException(status_code=404, detail="Event not found")
+    if ev.creator_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Not authorized to update this event")
+    if not image or not image.filename:
+        raise HTTPException(status_code=400, detail="Image file is required")
+
+    try:
+        ev.img_link = await save_uploaded_event_image(image)
+        db.commit()
+        db.refresh(ev)
+        return ev
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Ошибка сохранения изображения: {str(e)}")
 
 
 @router.delete("/{event_id}/", status_code=status.HTTP_204_NO_CONTENT, tags=["events"])

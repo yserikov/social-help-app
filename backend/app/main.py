@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles  # ← Используй fastapi.staticfiles, не starlette (совместимость)
 import os  # ← Добавили для создания папок
+from contextlib import asynccontextmanager
 
 from app import crud
 from app.database import engine, SessionLocal
@@ -19,8 +20,36 @@ Base.metadata.create_all(bind=engine)
 os.makedirs("static/images", exist_ok=True)  # Для событий
 os.makedirs("static/avatars", exist_ok=True)  # Если есть аватары пользователей
 
-app = FastAPI(title="Social Help App API", version="1.0.0")
 scheduler = BackgroundScheduler()
+
+
+def decay_job():
+    db = SessionLocal()
+    try:
+        crud.apply_decay_to_user_interests(db)
+    finally:
+        db.close()
+
+
+def start_scheduler():
+    scheduler.add_job(decay_job, "cron", hour=3, minute=0)
+    scheduler.start()
+
+
+def stop_scheduler():
+    scheduler.shutdown()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    start_scheduler()
+    try:
+        yield
+    finally:
+        stop_scheduler()
+
+
+app = FastAPI(title="Social Help App API", version="1.0.0", lifespan=lifespan)
 
 # Монтируем static ДО роутов (чтобы /static не конфликтовал)
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -40,26 +69,6 @@ def health_check():
         "static_mounted": os.path.exists("static"),
         "version": "1.0.0"
     }
-
-
-def decay_job():
-    db = SessionLocal()
-    try:
-        crud.apply_decay_to_user_interests(db)
-    finally:
-        db.close()
-
-
-@app.on_event("startup")
-def start_scheduler():
-    scheduler.add_job(decay_job, "cron", hour=3, minute=0)
-    scheduler.start()
-
-
-@app.on_event("shutdown")
-def stop_scheduler():
-    scheduler.shutdown()
-
 
 # Настройка CORS (для React Native / Expo Go / Postman)
 app.add_middleware(

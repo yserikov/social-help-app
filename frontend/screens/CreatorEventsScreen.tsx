@@ -26,8 +26,6 @@ type Creator = {
   username: string;
   email: string;
   avatar_link?: string | null;
-  rating?: number;
-  points?: number;
 };
 
 type EventItem = {
@@ -47,18 +45,6 @@ const joinApiUrl = (path: string) => {
   const base = API_URL.replace(/\/+$/, '');
   const p = path.startsWith('/') ? path : `/${path}`;
   return `${base}${p}`;
-};
-
-const renderStars = (rating: number) => {
-  const full = Math.floor(rating);
-  const half = rating % 1 !== 0;
-  const out: string[] = [];
-  for (let i = 1; i <= 5; i++) {
-    if (i <= full) out.push('⭐');
-    else if (i === full + 1 && half) out.push('⭐');
-    else out.push('☆');
-  }
-  return out.join(' ');
 };
 
 export default function CreatorEventsScreen() {
@@ -226,18 +212,7 @@ export default function CreatorEventsScreen() {
           <Text style={styles.creatorNameText}>
             {creator?.username ?? creatorName ?? `Организатор #${creatorId}`}
           </Text>
-
-          {creator?.rating !== undefined ? (
-            <Text style={styles.creatorMeta}>
-              {renderStars(creator.rating)}  {creator.rating.toFixed(1)}
-            </Text>
-          ) : (
-            <Text style={styles.creatorMeta}>Рейтинг: нет данных</Text>
-          )}
-
-          {creator?.points !== undefined ? (
-            <Text style={styles.creatorMeta}>Баллы: {creator.points}</Text>
-          ) : null}
+          {creator?.email ? <Text style={styles.creatorMeta}>{creator.email}</Text> : null}
         </View>
       </View>
 

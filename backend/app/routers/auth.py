@@ -91,7 +91,7 @@ def get_current_user(
 def login(form_data: schemas.LoginForm, db: Session = Depends(database.get_db)):
     print("\n[LOGIN] ATTEMPT:", form_data.email)
 
-    user = crud.get_user_by_email_or_username(db, form_data.email)
+    user = crud.get_user_by_email(db, form_data.email)
     if not user:
         raise HTTPException(status_code=400, detail="Incorrect email or password")
 

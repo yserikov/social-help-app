@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAppTheme, type AppTheme } from '../theme/AppThemeContext';
 import {
   View,
@@ -16,7 +16,7 @@ import { Picker } from '@react-native-picker/picker';
 import Icon, { Icons } from '../components/Icons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { liquidGlassWebBlur } from '../components/LiquidGlass';
 import ScreenBackground from '../components/ScreenBackground';
@@ -118,6 +118,25 @@ export default function EventsScreen() {
       }
     })();
   }, [searchQuery, dateFilter]);
+
+  useFocusEffect(
+    useCallback(() => {
+      (async () => {
+        try {
+          const [resp, favs, pendingIds] = await Promise.all([
+            getRespondedEvents(),
+            getFavorites(),
+            getPendingJoinEventIds(),
+          ]);
+          setRespondedSet(new Set((resp || []).map((e: any) => e.id)));
+          setFavoriteSet(new Set((favs || []).map((e: any) => e.id)));
+          setPendingSet(new Set(pendingIds || []));
+        } catch (err) {
+          console.warn(err);
+        }
+      })();
+    }, [])
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -327,8 +346,6 @@ export default function EventsScreen() {
 
       {/* Поиск и фильтр */}
       <View style={[styles.searchContainer, liquidGlassWebBlur(24)]}>
-        <View style={styles.searchGlassHighlight} />
-
         <View style={[styles.searchBar, liquidGlassWebBlur(16)]}>
           <Icon type={Icons.Feather} name="search" color={theme.colors.textMuted} size={16} />
           <TextInput
@@ -438,6 +455,7 @@ function createEventsStyles(theme: AppTheme) {
   // Поиск и фильтр
   searchContainer: {
     marginTop: 10,
+    marginBottom: 12,
     marginHorizontal: 14,
     borderRadius: 22,
     backgroundColor: colors.cardGlassSearch,
@@ -453,15 +471,6 @@ function createEventsStyles(theme: AppTheme) {
     shadowRadius: 22,
     elevation: 3,
     overflow: 'hidden',
-  },
-  searchGlassHighlight: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    top: 0,
-    height: 1,
-    backgroundColor: 'rgba(255,255,255,0.85)',
-    opacity: 0.7,
   },
   searchBar: {
     flex: 1,
@@ -521,7 +530,7 @@ function createEventsStyles(theme: AppTheme) {
   list: {
     paddingHorizontal: 12,
     paddingBottom: 140,
-    paddingTop: 2,
+    paddingTop: 4,
   },
   listEmpty: {
     flexGrow: 1,
@@ -634,7 +643,9 @@ function createEventsStyles(theme: AppTheme) {
     elevation: 3,
   },
   joinButtonDisabled: {
-    backgroundColor: colors.cardGlassStrong,
+    backgroundColor: colors.cardGlassMid,
+    borderWidth: 1,
+    borderColor: colors.borderGlass,
   },
   joinButtonText: {
     color: colors.textOnAccent,
@@ -642,7 +653,8 @@ function createEventsStyles(theme: AppTheme) {
     fontWeight: '600',
   },
   joinButtonTextDisabled: {
-    color: colors.textSecondary,
+    color: colors.textPrimary,
+    fontWeight: '700',
   },
 
   // Empty state

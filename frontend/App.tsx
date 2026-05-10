@@ -12,6 +12,7 @@ import {
   Animated,
   LayoutChangeEvent,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createStackNavigator, CardStyleInterpolators } from '@react-navigation/stack';
@@ -29,9 +30,10 @@ import ProfileScreen from './screens/ProfileScreen';
 import AnnouncementsScreen from './screens/AnnouncementsScreen';
 import FavoritesScreen from './screens/FavoritesScreen';
 import ChatScreen from './screens/ChatScreen';
+import ChatInfoScreen from './screens/ChatInfoScreen';
 import NotificationsScreen from './screens/NotificationsScreen';
-import MyRatingScreen from './screens/MyRatingScreen';
 import MyEventDetailScreen from './screens/MyEventDetailScreen';
+import EditEventScreen from './screens/EditEventScreen';
 import CreateEventScreen from './screens/CreateEventScreen';
 import ApplicationsScreen from './screens/ApplicationsScreen';
 import CreatorEventsScreen from './screens/CreatorEventsScreen';
@@ -54,10 +56,11 @@ export type RootStackParamList = {
   Profile: undefined;
   Favorites: undefined;
   Chat: undefined;
+  ChatInfo: { chatId: number; eventName: string; members?: any[] };
   Notifications: undefined;
 
-  MyRating: undefined;
   MyEventDetail: { item: any };
+  EditEvent: { item: any };
   CreateEvent: undefined;
   Applications: undefined;
   Settings: undefined;
@@ -120,12 +123,11 @@ const TAB_ROUTES: Array<keyof RootStackParamList> = ['Events', 'Favorites', 'Ann
 
 const ROUTE_TO_TAB: Partial<Record<keyof RootStackParamList, keyof RootStackParamList>> = {
   Recommended: 'Events',
-  EventDetail: 'Events',
   Notifications: 'Events',
   CreateEvent: 'Announcements',
   MyEventDetail: 'Announcements',
+  EditEvent: 'Announcements',
   Applications: 'Profile',
-  MyRating: 'Profile',
   Settings: 'Profile',
   CreatorEvents: 'Events',
   Map: 'Events',
@@ -133,39 +135,32 @@ const ROUTE_TO_TAB: Partial<Record<keyof RootStackParamList, keyof RootStackPara
 
 const HIDE_TAB_BAR_ROUTES: Array<keyof RootStackParamList> = ['Login', 'Register'];
 
-const BottomTabBar = ({ currentRoute }: { currentRoute?: keyof RootStackParamList }) => {
+const BottomTabBar = ({
+  currentRoute,
+  webFrameWidth,
+}: {
+  currentRoute?: keyof RootStackParamList;
+  webFrameWidth?: number;
+}) => {
   const { colors } = useAppTheme();
   const activeRoute = currentRoute || 'Events';
   const activeIndex = Math.max(0, tabs.findIndex((tab) => tab.route === activeRoute));
   const [tabBarWidth, setTabBarWidth] = useState(0);
   const activeIndexAnim = useRef(new Animated.Value(activeIndex)).current;
-  const animatedValues = useRef(
-    tabs.map((tab) => new Animated.Value(tab.route === activeRoute ? 1 : 0))
-  ).current;
 
   useEffect(() => {
     Animated.spring(activeIndexAnim, {
       toValue: activeIndex,
       useNativeDriver: true,
-      tension: 105,
+      tension: 110,
       friction: 14,
     }).start();
+  }, [activeIndex, activeIndexAnim]);
 
-    tabs.forEach((tab, idx) => {
-      Animated.spring(animatedValues[idx], {
-        toValue: idx === activeIndex ? 1 : 0,
-        useNativeDriver: true,
-        tension: 130,
-        friction: 12,
-      }).start();
-    });
-  }, [activeIndex, activeIndexAnim, animatedValues]);
-
-  const innerTabBarWidth = Math.max(tabBarWidth - 16, 0);
-  const tabSlotWidth = innerTabBarWidth / tabs.length;
+  const slotWidth = tabBarWidth > 0 ? tabBarWidth / tabs.length : 0;
   const rollingTranslateX = activeIndexAnim.interpolate({
     inputRange: tabs.map((_, idx) => idx),
-    outputRange: tabs.map((_, idx) => idx * tabSlotWidth),
+    outputRange: tabs.map((_, idx) => idx * slotWidth),
   });
 
   const handleTabPress = (route: keyof RootStackParamList) => {
@@ -176,7 +171,17 @@ const BottomTabBar = ({ currentRoute }: { currentRoute?: keyof RootStackParamLis
 
   return (
     <View
-      style={[styles.tabBarContainer, Platform.OS === 'web' && styles.tabBarContainerWeb]}
+      style={[
+        styles.tabBarContainer,
+        Platform.OS === 'web' && styles.tabBarContainerWeb,
+        Platform.OS === 'web' &&
+          webFrameWidth && {
+            width: webFrameWidth,
+            left: '50%',
+            right: undefined,
+            marginLeft: -webFrameWidth / 2,
+          },
+      ]}
       pointerEvents="box-none"
     >
       <LiquidGlass
@@ -191,26 +196,21 @@ const BottomTabBar = ({ currentRoute }: { currentRoute?: keyof RootStackParamLis
           pointerEvents="box-none"
           onLayout={(event: LayoutChangeEvent) => setTabBarWidth(event.nativeEvent.layout.width)}
         >
-
           {tabBarWidth > 0 && (
             <Animated.View
               pointerEvents="none"
               style={[
                 styles.tabRollingIndicator,
                 {
-                  width: tabSlotWidth,
+                  width: slotWidth,
                   transform: [{ translateX: rollingTranslateX }],
                 },
               ]}
             />
           )}
-
           {tabs.map((tab, idx) => {
-            const isActive = idx === activeIndex;
+            const isActive = tab.route === activeRoute;
             const color = isActive ? (tab.activeColor ?? colors.accent) : colors.textPrimary;
-            const progress = animatedValues[idx];
-            const iconScale = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 1.18] });
-            const iconTranslateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
 
             return (
               <TouchableOpacity
@@ -219,12 +219,7 @@ const BottomTabBar = ({ currentRoute }: { currentRoute?: keyof RootStackParamLis
                 activeOpacity={0.75}
                 onPress={() => handleTabPress(tab.route)}
               >
-                <Animated.View
-                  style={[
-                    styles.iconContainer,
-                    { transform: [{ translateY: iconTranslateY }, { scale: iconScale }] },
-                  ]}
-                >
+                <View style={styles.iconContainer}>
                   <Icon
                     type={tab.iconType}
                     name={isActive && tab.route === 'Favorites' ? 'heart' : tab.iconName}
@@ -237,7 +232,7 @@ const BottomTabBar = ({ currentRoute }: { currentRoute?: keyof RootStackParamLis
                       <Text style={styles.badgeText}>{tab.badge > 99 ? '99+' : tab.badge}</Text>
                     </View>
                   )}
-                </Animated.View>
+                </View>
               </TouchableOpacity>
             );
           })}
@@ -258,7 +253,20 @@ function ThemedBootView() {
 
 function ThemedMainApp({ isAuthenticated }: { isAuthenticated: boolean }) {
   const [routeName, setRouteName] = useState<string | undefined>(undefined);
+  const [lastTabRoute, setLastTabRoute] = useState<keyof RootStackParamList>('Events');
   const { colors } = useAppTheme();
+  const { width } = useWindowDimensions();
+  const webFrameWidth = Platform.OS === 'web' ? width : undefined;
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const body = globalThis.document?.body;
+    const html = globalThis.document?.documentElement;
+    if (!body || !html) return;
+    body.style.margin = '0';
+    body.style.backgroundColor = colors.background;
+    html.style.backgroundColor = colors.background;
+  }, [colors.background]);
 
   return (
     <SafeAreaView
@@ -267,10 +275,23 @@ function ThemedMainApp({ isAuthenticated }: { isAuthenticated: boolean }) {
       <View style={styles.navigationRoot}>
         <NavigationContainer
           ref={navigationRef}
-          onReady={() => setRouteName(navigationRef.getCurrentRoute()?.name)}
-          onStateChange={() => setRouteName(navigationRef.getCurrentRoute()?.name)}
+          onReady={() => {
+            const current = navigationRef.getCurrentRoute()?.name as keyof RootStackParamList | undefined;
+            setRouteName(current);
+            if (current && TAB_ROUTES.includes(current)) setLastTabRoute(current);
+          }}
+          onStateChange={() => {
+            const current = navigationRef.getCurrentRoute()?.name as keyof RootStackParamList | undefined;
+            setRouteName(current);
+            if (current && TAB_ROUTES.includes(current)) setLastTabRoute(current);
+          }}
         >
-          <View style={styles.navShell}>
+          <View
+            style={[
+              styles.navShell,
+              Platform.OS === 'web' && webFrameWidth ? { width: webFrameWidth, alignSelf: 'center' } : null,
+            ]}
+          >
         <Stack.Navigator
           initialRouteName={isAuthenticated ? 'Events' : 'Login'}
           screenOptions={({ route }) => ({
@@ -349,6 +370,7 @@ function ThemedMainApp({ isAuthenticated }: { isAuthenticated: boolean }) {
           <Stack.Screen name="Favorites" component={FavoritesScreen} options={{ headerShown: false }} />
 
           <Stack.Screen name="Chat" component={ChatScreen} options={{ headerShown: false }} />
+          <Stack.Screen name="ChatInfo" component={ChatInfoScreen} options={{ headerShown: false }} />
 
           <Stack.Screen
             name="Notifications"
@@ -359,12 +381,6 @@ function ThemedMainApp({ isAuthenticated }: { isAuthenticated: boolean }) {
               gestureDirection: 'horizontal',
               cardStyleInterpolator: CardStyleInterpolators.forHorizontalIOS,
             }}
-          />
-
-          <Stack.Screen
-            name="MyRating"
-            component={MyRatingScreen}
-            options={{ headerShown: false }}
           />
 
           <Stack.Screen
@@ -384,6 +400,12 @@ function ThemedMainApp({ isAuthenticated }: { isAuthenticated: boolean }) {
           />
 
           <Stack.Screen
+            name="EditEvent"
+            component={EditEventScreen}
+            options={{ headerShown: false }}
+          />
+
+          <Stack.Screen
             name="CreateEvent"
             component={CreateEventScreen}
             options={{ headerShown: false }}
@@ -399,10 +421,11 @@ function ThemedMainApp({ isAuthenticated }: { isAuthenticated: boolean }) {
 
           {routeName && !HIDE_TAB_BAR_ROUTES.includes(routeName as keyof RootStackParamList) && (
             <BottomTabBar
+              webFrameWidth={webFrameWidth}
               currentRoute={
                 (TAB_ROUTES.includes(routeName as keyof RootStackParamList)
                   ? (routeName as keyof RootStackParamList)
-                  : ROUTE_TO_TAB[routeName as keyof RootStackParamList]) ?? 'Events'
+                  : ROUTE_TO_TAB[routeName as keyof RootStackParamList]) ?? lastTabRoute
               }
             />
           )}
@@ -468,7 +491,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 0,
     width: '100%',
-    ...(Platform.OS === 'web' ? {} : { overflow: 'hidden' }),
+    ...(Platform.OS === 'web' ? { overflow: 'hidden' } : { overflow: 'hidden' }),
   },
   centered: {
     justifyContent: 'center',
@@ -506,7 +529,6 @@ const styles = StyleSheet.create({
 
   tabItem: {
     flex: 1,
-    zIndex: 1,
     height: 54,
     borderRadius: 27,
     alignItems: 'center',
@@ -516,18 +538,13 @@ const styles = StyleSheet.create({
   },
   tabRollingIndicator: {
     position: 'absolute',
-    left: 8,
+    left: 0,
     top: 6,
     bottom: 6,
     borderRadius: 27,
-    backgroundColor: 'rgba(96, 197, 255, 0.34)',
+    backgroundColor: 'rgba(96, 197, 255, 0.28)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.55)',
-    shadowColor: '#66c7ff',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.28,
-    shadowRadius: 14,
-    zIndex: 0,
+    borderColor: 'rgba(255,255,255,0.5)',
   },
 
   iconContainer: {

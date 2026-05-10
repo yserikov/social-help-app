@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -32,6 +32,15 @@ def withdraw_my_join_request(
     return crud.withdraw_my_pending_join_request(
         db, event_id=event_id, requester_id=current_user.id
     )
+
+
+@router.delete("/join-requests/{request_id}/withdraw", response_model=schemas.JoinRequestOut)
+def withdraw_join_request_by_id(
+    request_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return crud.withdraw_join_request_by_id(db, request_id=request_id, requester_id=current_user.id)
 
 
 @router.post("/join-requests/{request_id}/accept", response_model=schemas.JoinRequestOut)
@@ -73,3 +82,12 @@ def my_notifications(
     current_user: User = Depends(get_current_user),
 ):
     return crud.get_my_notifications(db, user_id=current_user.id)
+
+
+@router.get("/join-requests", response_model=list[schemas.JoinRequestListItem])
+def my_join_requests(
+    direction: str = Query("incoming", pattern="^(incoming|outgoing)$"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return crud.get_join_requests_for_user(db, user_id=current_user.id, direction=direction)

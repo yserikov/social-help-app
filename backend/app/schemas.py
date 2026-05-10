@@ -23,8 +23,7 @@ class UserResponse(BaseModel):
     points: int
     rating: float
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # Схема для входа пользователя
@@ -68,8 +67,7 @@ class InterestCreate(InterestBase):
 class InterestResponse(InterestBase):
     id: int
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class UpdateAvatar(BaseModel):
@@ -91,16 +89,14 @@ class EventResponse(BaseModel):
     created_at: Optional[datetime] = None  # Добавлено, если нужно
     interest_ids: List[int] = []
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class EventsList(BaseModel):
     events: List[EventResponse]
     total: int
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class PushTokenCreate(BaseModel):
@@ -115,8 +111,21 @@ class JoinRequestOut(BaseModel):
     status: str
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
+
+
+class JoinRequestListItem(BaseModel):
+    id: int
+    event_id: int
+    event_name: str
+    requester_id: int
+    requester_username: Optional[str] = None
+    creator_id: int
+    creator_username: Optional[str] = None
+    status: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class PendingJoinEventIds(BaseModel):
@@ -140,8 +149,7 @@ class NotificationOut(BaseModel):
 
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class AcceptJoinRequestOut(BaseModel):
@@ -153,6 +161,7 @@ class ChatMemberResponse(BaseModel):
     user_id: int
     chat_id: int
     joined_at: datetime
+    username: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -163,6 +172,10 @@ class ChatResponse(BaseModel):
     event_name: str
     created_at: datetime
     members: List[ChatMemberResponse]
+    last_message_text: Optional[str] = None
+    last_message_at: Optional[datetime] = None
+    last_message_user_id: Optional[int] = None
+    last_message_username: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -178,8 +191,7 @@ class MessageOut(BaseModel):
     text: str
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class MessageUser(BaseModel):
@@ -202,8 +214,7 @@ class MessageUserOut(BaseModel):
     id: int
     username: str
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class UserInterestsUpdate(BaseModel):

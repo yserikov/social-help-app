@@ -25,9 +25,8 @@ import {
   removeFavorite,
   getRespondedEvents,
   getPendingJoinEventIds,
+  createJoinRequest,
   withdrawJoinRequest,
-  respondToEvent,
-  unrespondFromEvent,
   getInterests,
   getUserById,
   markEventViewed,
@@ -39,8 +38,6 @@ interface Creator {
   username: string;
   email: string;
   avatar_link?: string | null;
-  rating?: number;
-  points?: number;
 }
 
 interface EventItem {
@@ -228,36 +225,32 @@ export default function EventDetailScreen() {
     }
   };
 
-  const withdrawPendingJoinRequest = async () => {
+  const handleJoinRequest = async () => {
     try {
+      if (responded) {
+        Alert.alert('Вы уже участник', 'Заявка уже принята создателем события.');
+        return;
+      }
+
       const token = await AsyncStorage.getItem('token');
       if (!token) {
         Alert.alert('Ошибка', 'Токен не найден. Войдите заново.');
         return;
       }
-      await withdrawJoinRequest(item.id, token);
-      setPendingJoin(false);
-    } catch (e) {
-      console.error(e);
-      Alert.alert('Ошибка', 'Не удалось отозвать заявку.');
-    }
-  };
 
-  const toggleResponse = async () => {
-    if (pendingJoin && !responded) {
-      return;
-    }
-    try {
-      if (responded) {
-        await unrespondFromEvent(item.id);
-        setResponded(false);
-      } else {
-        await respondToEvent(item.id);
-        setResponded(true);
+      if (pendingJoin) {
+        await withdrawJoinRequest(item.id, token);
+        setPendingJoin(false);
+        return;
       }
+
+      await createJoinRequest(item.id, token);
+      setPendingJoin(true);
+      Alert.alert('Заявка отправлена', 'Создателю события отправлено уведомление');
     } catch (e) {
       console.error(e);
-      Alert.alert('Ошибка', 'Не удалось выполнить действие.');
+      const msg = pendingJoin ? 'Не удалось отозвать заявку.' : 'Не удалось отправить заявку.';
+      Alert.alert('Ошибка', msg);
     }
   };
 
@@ -296,18 +289,6 @@ export default function EventDetailScreen() {
     }
 
     Alert.alert('Навигация', "Экран 'CreatorEvents' не зарегистрирован в навигаторах.");
-  };
-
-  const renderStars = (rating: number) => {
-    const full = Math.floor(rating);
-    const half = rating % 1 !== 0;
-    const out: string[] = [];
-    for (let i = 1; i <= 5; i++) {
-      if (i <= full) out.push('⭐');
-      else if (i === full + 1 && half) out.push('⭐');
-      else out.push('☆');
-    }
-    return out.join(' ');
   };
 
   if (loading) {
@@ -443,14 +424,6 @@ export default function EventDetailScreen() {
 
             <View style={styles.creatorInfo}>
               <Text style={styles.creatorName}>{creator.username}</Text>
-              {creator.rating !== undefined ? (
-                <View style={styles.creatorRating}>
-                  <Text style={styles.creatorStars}>{renderStars(creator.rating)}</Text>
-                  <Text style={styles.creatorRatingText}>{creator.rating.toFixed(1)}</Text>
-                </View>
-              ) : (
-                <Text style={styles.creatorRatingSubtext}>Рейтинг не установлен</Text>
-              )}
             </View>
 
             <Icon type={Icons.Feather} name="chevron-right" color="#c7c7cc" size={24} />
@@ -467,7 +440,7 @@ export default function EventDetailScreen() {
         {pendingJoin && !responded ? (
           <TouchableOpacity
             style={[styles.respondButton, styles.respondButtonPending]}
-            onPress={withdrawPendingJoinRequest}
+            onPress={handleJoinRequest}
             activeOpacity={0.7}
           >
             <Text style={styles.respondButtonTextPending}>Отправлено</Text>
@@ -475,11 +448,12 @@ export default function EventDetailScreen() {
         ) : (
           <TouchableOpacity
             style={[styles.respondButton, responded && styles.respondButtonActive]}
-            onPress={toggleResponse}
+            onPress={handleJoinRequest}
             activeOpacity={0.7}
+            disabled={responded}
           >
             <Text style={styles.respondButtonText}>
-              {responded ? 'Отменить отклик' : 'Откликнуться'}
+              {responded ? 'Участник' : 'Откликнуться'}
             </Text>
           </TouchableOpacity>
         )}
@@ -577,11 +551,6 @@ function createEventDetailStyles({ colors, radii, shadows }: AppTheme) {
   creatorAvatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.imagePlaceholder, marginRight: 12 },
   creatorInfo: { flex: 1 },
   creatorName: { fontSize: 17, fontWeight: '700', color: colors.textPrimary, marginBottom: 4 },
-  creatorRating: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  creatorStars: { fontSize: 14 },
-  creatorRatingText: { fontSize: 15, color: colors.textMuted, fontWeight: '500' },
-  creatorRatingSubtext: { fontSize: 14, color: colors.textMuted },
-
   actionsSection: { marginTop: 18, paddingHorizontal: 14, gap: 12 },
   mapButton: {
     flexDirection: 'row',

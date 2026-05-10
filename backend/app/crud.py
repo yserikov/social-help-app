@@ -5,8 +5,8 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app import models, schemas
-from datetime import datetime, date, timedelta
-from sqlalchemy import or_, and_
+from datetime import datetime, date, timedelta, timezone
+from sqlalchemy import or_, and_, select
 from passlib.context import CryptContext
 
 from app.models import UserInterest, EventInterest
@@ -83,7 +83,7 @@ def boost_user_interests_from_event(db: Session, user_id: int, event_id: int, ac
 
 
 def apply_decay_to_user_interests(db: Session) -> int:
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     rows = db.query(UserInterest).all()
     changed = 0
 
@@ -114,6 +114,23 @@ def apply_decay_to_user_interests(db: Session) -> int:
 # Получить пользователя по email
 def get_user_by_email(db: Session, email: str):
     return db.query(models.User).filter(models.User.email == email).first()
+
+
+def get_user_by_email_or_username(db: Session, login: str):
+    normalized = (login or "").strip()
+    if not normalized:
+        return None
+
+    return (
+        db.query(models.User)
+        .filter(
+            or_(
+                models.User.email.ilike(normalized),
+                models.User.username.ilike(normalized),
+            )
+        )
+        .first()
+    )
 
 
 # Получить пользователя по id
@@ -178,7 +195,7 @@ def get_interests(db: Session):
 
 # Создать новый интерес
 def create_interest(db: Session, interest: schemas.InterestCreate):
-    db_interest = models.Interest(**interest.dict())
+    db_interest = models.Interest(**interest.model_dump())
     db.add(db_interest)
     db.commit()
     db.refresh(db_interest)
@@ -224,6 +241,15 @@ def get_pending_join_request_event_ids(db: Session, user_id: int) -> list[int]:
             models.EventJoinRequest.requester_id == user_id,
             models.EventJoinRequest.status == "pending",
         )
+        .all()
+    )
+    return [int(r[0]) for r in rows]
+
+
+def get_archived_event_ids(db: Session, user_id: int) -> list[int]:
+    rows = (
+        db.query(models.ArchivedEvent.event_id)
+        .filter(models.ArchivedEvent.creator_id == user_id)
         .all()
     )
     return [int(r[0]) for r in rows]
@@ -294,8 +320,12 @@ def get_events_filtered(
         date_filter: str = "all",  # 'all' | 'today' | 'tomorrow' | 'month'
         offset: int = 0,
         limit: int = 20,
+        include_archived: bool = False,
 ):
     query = db.query(models.Event)
+    if not include_archived:
+        archived_event_ids = select(models.ArchivedEvent.event_id)
+        query = query.filter(~models.Event.id.in_(archived_event_ids))
 
     # 1) Поиск по названию и описанию
     if search:
@@ -367,6 +397,47 @@ def delete_event(db: Session, event_id: int, user_id: int) -> bool:
     db.delete(ev)
     db.commit()
     return True
+
+
+def archive_event(db: Session, event_id: int, user_id: int):
+    ev = db.query(models.Event).filter(models.Event.id == event_id).first()
+    if not ev:
+        return None, "not_found"
+    if ev.creator_id != user_id:
+        return None, "forbidden"
+
+    arch = db.query(models.ArchivedEvent).filter(models.ArchivedEvent.event_id == event_id).first()
+    if arch:
+        return ev, "already_archived"
+
+    db.add(models.ArchivedEvent(event_id=event_id, creator_id=user_id))
+    db.commit()
+    db.refresh(ev)
+    return ev, "archived"
+
+
+def unarchive_event(db: Session, event_id: int, user_id: int):
+    ev = db.query(models.Event).filter(models.Event.id == event_id).first()
+    if not ev:
+        return None, "not_found"
+    if ev.creator_id != user_id:
+        return None, "forbidden"
+
+    arch = (
+        db.query(models.ArchivedEvent)
+        .filter(
+            models.ArchivedEvent.event_id == event_id,
+            models.ArchivedEvent.creator_id == user_id,
+        )
+        .first()
+    )
+    if not arch:
+        return ev, "not_archived"
+
+    db.delete(arch)
+    db.commit()
+    db.refresh(ev)
+    return ev, "unarchived"
 
 
 # Обновить событие (с поддержкой address)
@@ -469,6 +540,65 @@ def withdraw_my_pending_join_request(db: Session, event_id: int, requester_id: i
     db.commit()
     db.refresh(req)
     return req
+
+
+def withdraw_join_request_by_id(db: Session, request_id: int, requester_id: int):
+    req = (
+        db.query(models.EventJoinRequest)
+        .filter(
+            models.EventJoinRequest.id == request_id,
+            models.EventJoinRequest.requester_id == requester_id,
+            models.EventJoinRequest.status == "pending",
+        )
+        .first()
+    )
+    if not req:
+        raise HTTPException(status_code=404, detail="Pending join request not found")
+
+    req.status = "withdrawn"
+    db.query(models.Notification).filter(
+        models.Notification.request_id == req.id,
+        models.Notification.type == "join_request",
+    ).delete(synchronize_session=False)
+    db.commit()
+    db.refresh(req)
+    return req
+
+
+def get_join_requests_for_user(db: Session, user_id: int, direction: str):
+    query = db.query(models.EventJoinRequest)
+    if direction == "incoming":
+        query = query.filter(models.EventJoinRequest.creator_id == user_id)
+    else:
+        query = query.filter(models.EventJoinRequest.requester_id == user_id)
+
+    reqs = query.order_by(models.EventJoinRequest.created_at.desc()).all()
+    if not reqs:
+        return []
+
+    event_ids = list({r.event_id for r in reqs})
+    user_ids = list({r.requester_id for r in reqs} | {r.creator_id for r in reqs})
+
+    events = db.query(models.Event.id, models.Event.name).filter(models.Event.id.in_(event_ids)).all()
+    users = db.query(models.User.id, models.User.username).filter(models.User.id.in_(user_ids)).all()
+
+    event_map = {eid: name for eid, name in events}
+    user_map = {uid: username for uid, username in users}
+
+    return [
+        {
+            "id": r.id,
+            "event_id": r.event_id,
+            "event_name": event_map.get(r.event_id, f"Событие #{r.event_id}"),
+            "requester_id": r.requester_id,
+            "requester_username": user_map.get(r.requester_id),
+            "creator_id": r.creator_id,
+            "creator_username": user_map.get(r.creator_id),
+            "status": r.status,
+            "created_at": r.created_at,
+        }
+        for r in reqs
+    ]
 
 
 def get_my_notifications(db: Session, user_id: int):
@@ -583,7 +713,7 @@ def get_or_create_event_chat(db: Session, event_id: int) -> models.Chat:
     if chat:
         return chat
 
-    chat = models.Chat(event_id=event_id, created_at=datetime.utcnow())
+    chat = models.Chat(event_id=event_id, created_at=datetime.now(timezone.utc))
     db.add(chat)
     db.flush()  # получаем chat.id без commit
     return chat
@@ -603,7 +733,7 @@ def ensure_chat_member(db: Session, chat_id: int, user_id: int) -> None:
     db.add(models.ChatMember(
         chat_id=chat_id,
         user_id=user_id,
-        joined_at=datetime.utcnow(),
+        joined_at=datetime.now(timezone.utc),
     ))
 
 def get_chats_for_user(db: Session, user_id: int):
@@ -625,6 +755,35 @@ def get_chat_messages(db: Session, chat_id: int):
 def send_message_to_chat(db: Session, chat_id: int, user_id: int, text: str):
     msg = models.Message(chat_id=chat_id, user_id=user_id, text=text)
     db.add(msg)
+    db.flush()
+
+    chat = db.query(models.Chat).filter(models.Chat.id == chat_id).first()
+    if chat:
+        event = db.query(models.Event).filter(models.Event.id == chat.event_id).first()
+        sender = db.query(models.User).filter(models.User.id == user_id).first()
+        members = (
+            db.query(models.ChatMember)
+            .filter(models.ChatMember.chat_id == chat_id, models.ChatMember.user_id != user_id)
+            .all()
+        )
+        snippet = (text or "").strip()
+        if len(snippet) > 80:
+            snippet = snippet[:80] + "…"
+        sender_name = sender.username if sender else "Пользователь"
+        event_name = event.name if event else f"событии #{chat.event_id}"
+
+        for m in members:
+            db.add(models.Notification(
+                user_id=m.user_id,
+                type="chat_message",
+                title=f"Новое сообщение в «{event_name}»",
+                body=f"{sender_name}: {snippet}" if snippet else f"{sender_name} отправил сообщение",
+                event_id=chat.event_id,
+                request_id=None,
+                requester_id=user_id,
+                is_read=False,
+            ))
+
     db.commit()
     db.refresh(msg)
 
@@ -634,6 +793,8 @@ def send_message_to_chat(db: Session, chat_id: int, user_id: int, text: str):
         .filter(models.Message.id == msg.id)
         .first()
     )
+
+
 
 
 def get_user_interest_ids(db: Session, user_id: int) -> list[int]:
@@ -698,7 +859,7 @@ def get_recommended_events_cosine(db: Session, user_id: int, limit: int, offset:
     candidates = (
         db.query(models.Event)
         .options(selectinload(models.Event.event_interests))  # важно чтобы не было N+1
-        .filter(models.Event.date_time >= datetime.utcnow())
+        .filter(models.Event.date_time >= datetime.now(timezone.utc))
         .filter(models.Event.creator_id != user_id)
         .filter(~models.Event.id.in_(responded_subq))
         .all()
@@ -820,7 +981,7 @@ def content_cosine_scores(db: Session, user_id: int) -> dict[int, float]:
     candidates = (
         db.query(models.Event)
         .options(selectinload(models.Event.event_interests))
-        .filter(models.Event.date_time >= datetime.utcnow())
+        .filter(models.Event.date_time >= datetime.now(timezone.utc))
         .filter(models.Event.creator_id != user_id)
         .filter(~models.Event.id.in_(responded_subq))
         .all()

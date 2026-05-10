@@ -11,7 +11,7 @@ import {
   Platform,
   ScrollView,
 } from "react-native";
-import { useNavigation, NavigationProp } from "@react-navigation/native";
+import { CommonActions, useNavigation, NavigationProp } from "@react-navigation/native";
 import { loginUser } from "../api/api";
 import LiquidGlass, { liquidGlassWebBlur } from "../components/LiquidGlass";
 import { useAppTheme } from "../theme/AppThemeContext";
@@ -32,20 +32,37 @@ export default function LoginScreen() {
 
   const navigation = useNavigation<NavigationProp<RootStackParamList>>();
   const { colors, themeId } = useAppTheme();
-  const styles = useMemo(() => createLoginStyles(colors), [themeId]);
+  const styles = useMemo(() => createLoginStyles(colors, themeId), [colors, themeId]);
 
   const handleLogin = async () => {
-    if (!email || !password) {
+    const loginValue = email.trim();
+    const passwordValue = password.trim();
+
+    if (!loginValue || !passwordValue) {
       Alert.alert("Ошибка", "Пожалуйста, введите email и пароль.");
       return;
     }
 
     try {
       setLoading(true);
-      await loginUser(email, password);
-      navigation.navigate("Events");
+      await Promise.race([
+        loginUser(loginValue, passwordValue),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("Login timeout")), 15000)
+        ),
+      ]);
+      navigation.dispatch(
+        CommonActions.reset({
+          index: 0,
+          routes: [{ name: "Events" }],
+        })
+      );
     } catch (error: any) {
       console.error("Login error:", error);
+      if (error?.message === "Login timeout") {
+        Alert.alert("Ошибка входа", "Сервер долго отвечает. Попробуйте еще раз.");
+        return;
+      }
       if (error.response?.status === 400) {
         Alert.alert("Ошибка входа", "Неверный email или пароль.");
       } else {
@@ -88,8 +105,8 @@ export default function LoginScreen() {
               liquidGlassWebBlur(18) as any,
               emailFocused && styles.inputFocused,
             ]}
-            placeholder="Email или имя пользователя"
-            placeholderTextColor="#6f8ca3"
+            placeholder="Email или username"
+            placeholderTextColor={themeId === "dark" ? colors.textSecondary : colors.textMuted}
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"
@@ -106,7 +123,7 @@ export default function LoginScreen() {
               passwordFocused && styles.inputFocused,
             ]}
             placeholder="Пароль"
-            placeholderTextColor="#6f8ca3"
+            placeholderTextColor={themeId === "dark" ? colors.textSecondary : colors.textMuted}
             value={password}
             onChangeText={setPassword}
             secureTextEntry
@@ -158,7 +175,8 @@ export default function LoginScreen() {
   );
 }
 
-function createLoginStyles(colors: ThemeColors) {
+function createLoginStyles(colors: ThemeColors, themeId: "pastel" | "dark" | "lavender" | "warm") {
+  const isDark = themeId === "dark";
   return StyleSheet.create({
   container: {
     flex: 1,
@@ -215,7 +233,7 @@ function createLoginStyles(colors: ThemeColors) {
   },
   subtitle: {
     fontSize: 15,
-    color: "#3d6f91",
+    color: colors.textSecondary,
   },
 
   liquidGlass: {
@@ -223,7 +241,7 @@ function createLoginStyles(colors: ThemeColors) {
     paddingHorizontal: 22,
     paddingTop: 22,
     paddingBottom: 22,
-    backgroundColor: "rgba(255,255,255,0.16)",
+    backgroundColor: isDark ? "rgba(22,27,34,0.72)" : "rgba(255,255,255,0.16)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.55)",
     shadowColor: "#3a8fd5",
@@ -234,14 +252,14 @@ function createLoginStyles(colors: ThemeColors) {
     overflow: "hidden",
   },
   input: {
-    backgroundColor: "rgba(255,255,255,0.32)",
+    backgroundColor: isDark ? "rgba(240,246,252,0.12)" : "rgba(255,255,255,0.32)",
     borderRadius: 16,
     paddingHorizontal: 18,
     paddingVertical: 15,
     fontSize: 17,
-    color: "#082f49",
+    color: colors.textPrimary,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.55)",
+    borderColor: isDark ? "rgba(240,246,252,0.35)" : "rgba(255,255,255,0.55)",
     marginBottom: 14,
     shadowColor: "#5aa9e6",
     shadowOffset: { width: 0, height: 8 },
@@ -250,8 +268,8 @@ function createLoginStyles(colors: ThemeColors) {
     elevation: 1,
   },
   inputFocused: {
-    borderColor: "#6ec6ff",
-    backgroundColor: "rgba(255,255,255,0.5)",
+    borderColor: isDark ? colors.accent : "#6ec6ff",
+    backgroundColor: isDark ? "rgba(240,246,252,0.18)" : "rgba(255,255,255,0.5)",
     shadowOpacity: 0.18,
     shadowRadius: 18,
     elevation: 2,
@@ -263,7 +281,7 @@ function createLoginStyles(colors: ThemeColors) {
     paddingVertical: 4,
   },
   forgotText: {
-    color: "#337ca6",
+    color: colors.textSecondary,
     fontSize: 14,
     fontWeight: "600",
   },
@@ -300,7 +318,7 @@ function createLoginStyles(colors: ThemeColors) {
   },
   registerText: {
     fontSize: 15,
-    color: "#3d6f91",
+    color: colors.textSecondary,
   },
   registerLink: {
     fontSize: 15,
@@ -314,7 +332,7 @@ function createLoginStyles(colors: ThemeColors) {
   },
   footerText: {
     fontSize: 13,
-    color: "#5d8199",
+    color: colors.textMuted,
     textAlign: "center",
     lineHeight: 18,
   },

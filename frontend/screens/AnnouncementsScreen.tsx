@@ -12,11 +12,10 @@ import {
   RefreshControl,
 } from 'react-native';
 import { useNavigation, NavigationProp } from '@react-navigation/native';
-import { useFocusEffect } from '@react-navigation/native';
 
 import Icon, { Icons } from '../components/Icons';
 import ScreenBackground from '../components/ScreenBackground';
-import { API_URL, getEvents, getProfile, getMyArchivedEventIds } from '../api/api';
+import { API_URL, getEvents, getProfile } from '../api/api';
 import { useAppTheme, type AppTheme } from '../theme/AppThemeContext';
 
 type EventItem = {
@@ -56,8 +55,6 @@ export default function AnnouncementsScreen() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
-  const [tab, setTab] = useState<'active' | 'archived'>('active');
-  const [archivedIds, setArchivedIds] = useState<number[]>([]);
 
   useEffect(() => {
     const timeoutId = setTimeout(() => {
@@ -90,7 +87,6 @@ export default function AnnouncementsScreen() {
           date_filter: 'all',
           offset,
           limit,
-          include_archived: true,
         });
 
         const page: EventItem[] = data?.events ?? [];
@@ -118,10 +114,7 @@ export default function AnnouncementsScreen() {
     setLoading(true);
     try {
       const profile = await loadMe();
-      await Promise.all([
-        loadAllEvents(),
-        (async () => setArchivedIds(await getMyArchivedEventIds()))(),
-      ]);
+      await loadAllEvents();
 
       if (!profile?.id) {
         Alert.alert('Ошибка', 'Не удалось определить текущего пользователя');
@@ -138,12 +131,6 @@ export default function AnnouncementsScreen() {
     load();
   }, [load]);
 
-  useFocusEffect(
-    useCallback(() => {
-      load();
-    }, [load]),
-  );
-
   const onRefresh = async () => {
     setRefreshing(true);
     try {
@@ -155,15 +142,11 @@ export default function AnnouncementsScreen() {
 
   const myEvents = useMemo(() => {
     if (!me) return [];
-    const own = events.filter((e) => e.creator_id === me.id);
-    if (tab === 'archived') {
-      return own.filter((e) => archivedIds.includes(e.id));
-    }
-    return own.filter((e) => !archivedIds.includes(e.id));
-  }, [events, me, tab, archivedIds]);
+    return events.filter((e) => e.creator_id === me.id);
+  }, [events, me]);
 
   const openEventDetail = (item: EventItem) => {
-    navigation.navigate('MyEventDetail', { item: { ...item, is_archived: archivedIds.includes(item.id) } });
+    navigation.navigate('MyEventDetail', { item });
   };
 
   const renderItem = ({ item }: { item: EventItem }) => {
@@ -256,23 +239,6 @@ export default function AnnouncementsScreen() {
             </TouchableOpacity>
           )}
         </View>
-      </View>
-
-      <View style={styles.tabRow}>
-        <TouchableOpacity
-          style={[styles.tabBtn, tab === 'active' && styles.tabBtnActive]}
-          onPress={() => setTab('active')}
-          activeOpacity={0.8}
-        >
-          <Text style={[styles.tabText, tab === 'active' && styles.tabTextActive]}>Активные</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tabBtn, tab === 'archived' && styles.tabBtnActive]}
-          onPress={() => setTab('archived')}
-          activeOpacity={0.8}
-        >
-          <Text style={[styles.tabText, tab === 'archived' && styles.tabTextActive]}>Архив</Text>
-        </TouchableOpacity>
       </View>
 
 
@@ -389,34 +355,6 @@ function createAnnouncementsStyles(theme: AppTheme) {
     fontSize: 16,
     color: colors.textPrimary,
     marginLeft: 8,
-  },
-  tabRow: {
-    marginTop: 10,
-    marginHorizontal: 14,
-    flexDirection: 'row',
-    gap: 8,
-  },
-  tabBtn: {
-    flex: 1,
-    backgroundColor: colors.cardGlassMid,
-    borderWidth: 1,
-    borderColor: colors.borderGlass,
-    borderRadius: 12,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  tabBtnActive: {
-    backgroundColor: colors.cardGlassStrong,
-    borderColor: colors.accentDeep,
-  },
-  tabText: {
-    color: colors.textSecondary,
-    fontWeight: '600',
-    fontSize: 14,
-  },
-  tabTextActive: {
-    color: colors.accentDeep,
-    fontWeight: '700',
   },
 
 

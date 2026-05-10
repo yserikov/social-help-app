@@ -1,7 +1,9 @@
 import axios from "axios";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Platform } from "react-native";
 
-export const API_URL = process.env.EXPO_PUBLIC_API_URL || "http://10.0.2.2:8000/";
+const FALLBACK_API_URL = Platform.OS === "web" ? "http://localhost:8000/" : "http://10.0.2.2:8000/";
+export const API_URL = process.env.EXPO_PUBLIC_API_URL || FALLBACK_API_URL;
 
 // helper: полный url
 const apiUrl = (path) => {
@@ -10,12 +12,37 @@ const apiUrl = (path) => {
   return `${base}${p}`;
 };
 
+const isWeb = Platform.OS === "web";
+
+const getStoredValue = async (key) => {
+  if (isWeb && typeof window !== "undefined" && window.localStorage) {
+    return window.localStorage.getItem(key);
+  }
+  return AsyncStorage.getItem(key);
+};
+
+const setStoredValue = async (key, value) => {
+  if (isWeb && typeof window !== "undefined" && window.localStorage) {
+    window.localStorage.setItem(key, value);
+    return;
+  }
+  await AsyncStorage.setItem(key, value);
+};
+
+const removeStoredValues = async (keys) => {
+  if (isWeb && typeof window !== "undefined" && window.localStorage) {
+    keys.forEach((k) => window.localStorage.removeItem(k));
+    return;
+  }
+  await AsyncStorage.multiRemove(keys);
+};
+
 /**
  * REQUEST interceptor — всегда подставляет актуальный access_token из AsyncStorage.
  * Это полезно для большинства запросов.
  */
 axios.interceptors.request.use(async (config) => {
-  const token = await AsyncStorage.getItem("token");
+  const token = await getStoredValue("token");
   config.headers = { ...(config.headers || {}) };
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
@@ -56,7 +83,7 @@ axios.interceptors.response.use(
     isRefreshing = true;
 
     try {
-      const refreshToken = await AsyncStorage.getItem("refresh_token");
+      const refreshToken = await getStoredValue("refresh_token");
       if (!refreshToken) {
         await logoutUser();
         return Promise.reject(error);
@@ -71,7 +98,7 @@ axios.interceptors.response.use(
       const newAccess = resp.data?.access_token;
       if (!newAccess) throw new Error("Refresh did not return access_token");
 
-      await AsyncStorage.setItem("token", newAccess);
+      await setStoredValue("token", newAccess);
 
       // обновляем дефолтный заголовок
       axios.defaults.headers.common.Authorization = `Bearer ${newAccess}`;
@@ -107,8 +134,8 @@ export const loginUser = async (email, password) => {
 
   const { access_token, refresh_token } = response.data;
 
-  await AsyncStorage.setItem("token", access_token);
-  await AsyncStorage.setItem("refresh_token", refresh_token || "");
+  await setStoredValue("token", access_token);
+  await setStoredValue("refresh_token", refresh_token || "");
 
   // всегда Bearer
   axios.defaults.headers.common.Authorization = `Bearer ${access_token}`;
@@ -117,7 +144,7 @@ export const loginUser = async (email, password) => {
 };
 
 export const logoutUser = async () => {
-  await AsyncStorage.multiRemove(["token", "refresh_token"]);
+  await removeStoredValues(["token", "refresh_token"]);
   delete axios.defaults.headers.common.Authorization;
 };
 
@@ -129,9 +156,10 @@ export const getEvents = async (params = {}) => {
     date_filter = "all",
     offset = 0,
     limit = 20,
+    include_archived = false,
   } = params;
   const response = await axios.get(apiUrl("/events/"), {
-    params: { search, date_filter, offset, limit },
+    params: { search, date_filter, offset, limit, include_archived },
   });
   return response.data;
 };
@@ -146,13 +174,22 @@ export const getRecommendedEvents = async ({ offset = 0, limit = 20 } = {}) => {
 export const createEvent = async (eventData) => {
   let response;
   if (eventData instanceof FormData) {
-    response = await axios.post(apiUrl("/events/"), eventData, {
-      headers: { "Content-Type": "multipart/form-data" },
-    });
+    // Do not force Content-Type for FormData in web: browser must set boundary.
+    response = await axios.post(apiUrl("/events/"), eventData);
   } else {
     response = await axios.post(apiUrl("/events/"), eventData);
   }
   return response.data;
+};
+
+export const updateEvent = async (eventId, payload) => {
+  const { data } = await axios.put(apiUrl(`/events/${eventId}/`), payload);
+  return data;
+};
+
+export const updateEventImage = async (eventId, imageData) => {
+  const { data } = await axios.patch(apiUrl(`/events/${eventId}/image/`), imageData);
+  return data;
 };
 
 // -------- USER --------
@@ -244,6 +281,16 @@ export const declineJoinRequest = async (requestId) => {
   return data;
 };
 
+export const getMyJoinRequests = async (direction = "incoming") => {
+  const { data } = await axios.get(apiUrl("/join-requests"), { params: { direction } });
+  return Array.isArray(data) ? data : [];
+};
+
+export const withdrawJoinRequestById = async (requestId) => {
+  const { data } = await axios.delete(apiUrl(`/join-requests/${requestId}/withdraw`));
+  return data;
+};
+
 
 export const getChats = async () => {
   try {
@@ -298,5 +345,20 @@ export const markEventViewed = async (eventId) => {
 // (опционально) получить событие по id (если хочешь обновлять детали)
 export const getEventById = async (eventId) => {
   const { data } = await axios.get(apiUrl(`/events/${eventId}/`));
+  return data;
+};
+
+export const getMyArchivedEventIds = async () => {
+  const { data } = await axios.get(apiUrl("/events/archived/me-ids"));
+  return Array.isArray(data?.event_ids) ? data.event_ids : [];
+};
+
+export const archiveMyEvent = async (eventId) => {
+  const { data } = await axios.post(apiUrl(`/events/${eventId}/archive`));
+  return data;
+};
+
+export const unarchiveMyEvent = async (eventId) => {
+  const { data } = await axios.delete(apiUrl(`/events/${eventId}/archive`));
   return data;
 };

@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Local test artifacts
+backend/tests/test_api.db
+
+# Frontend tooling / generated
+frontend/.expo/
+
+# Uploads (local runtime)
+backend/static/chat_uploads/

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAppTheme, type AppTheme } from '../theme/AppThemeContext';
 import {
   View,
@@ -15,7 +15,7 @@ import Icon, { Icons } from '../components/Icons';
 import ScreenBackground from '../components/ScreenBackground';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 
 import {
@@ -97,6 +97,25 @@ export default function RecommendedScreen() {
       setLoading(false);
     })();
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      (async () => {
+        try {
+          const [resp, favs, pendingIds] = await Promise.all([
+            getRespondedEvents(),
+            getFavorites(),
+            getPendingJoinEventIds(),
+          ]);
+          setRespondedSet(new Set((resp || []).map((e: any) => e.id)));
+          setFavoriteSet(new Set((favs || []).map((e: any) => e.id)));
+          setPendingSet(new Set(pendingIds || []));
+        } catch (err) {
+          console.warn(err);
+        }
+      })();
+    }, [])
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);

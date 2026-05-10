@@ -13,6 +13,7 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import Icon, { Icons } from '../components/Icons';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import ScreenBackground from '../components/ScreenBackground';
 
 import { getFavorites, removeFavorite, API_URL } from '../api/api';
@@ -149,7 +150,7 @@ export default function FavoritesScreen() {
             onRemove(item.id, item.name);
           }}
         >
-          <Text style={styles.removeIcon}>♥</Text>
+          <MaterialCommunityIcons name="heart" color={theme.colors.danger} size={24} />
         </TouchableOpacity>
       </TouchableOpacity>
     );
@@ -315,25 +316,10 @@ function createFavoritesStyles(theme: AppTheme) {
 
   // Кнопка удаления
   removeBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.cardGlassMid,
+    padding: 6,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.borderGlass,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    elevation: 2,
   },
-  removeIcon: {
-    fontSize: 24,
-    color: colors.danger,
-  },
-
   // Empty state
   emptyContainer: {
     alignItems: 'center',

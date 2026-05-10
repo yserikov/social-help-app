@@ -50,9 +50,41 @@ def get_my_chats(
         .filter(models.ChatMember.chat_id.in_(chat_ids))
         .all()
     )
+    member_user_ids = list({m.user_id for m in members})
+    member_users = (
+        db.query(models.User.id, models.User.username)
+        .filter(models.User.id.in_(member_user_ids))
+        .all()
+        if member_user_ids
+        else []
+    )
+    member_user_map = {uid: username for uid, username in member_users}
     members_map = {}
     for m in members:
-        members_map.setdefault(m.chat_id, []).append(m)
+        members_map.setdefault(m.chat_id, []).append(
+            {
+                "id": m.id,
+                "user_id": m.user_id,
+                "chat_id": m.chat_id,
+                "joined_at": m.joined_at,
+                "username": member_user_map.get(m.user_id),
+            }
+        )
+
+    messages = (
+        db.query(models.Message)
+        .filter(models.Message.chat_id.in_(chat_ids))
+        .order_by(models.Message.chat_id.asc(), models.Message.created_at.desc())
+        .all()
+    )
+    last_by_chat: dict[int, models.Message] = {}
+    for msg in messages:
+        if msg.chat_id not in last_by_chat:
+            last_by_chat[msg.chat_id] = msg
+
+    user_ids = list({m.user_id for m in last_by_chat.values()})
+    users = db.query(models.User.id, models.User.username).filter(models.User.id.in_(user_ids)).all() if user_ids else []
+    user_map = {uid: username for uid, username in users}
 
     return [
         {
@@ -61,6 +93,12 @@ def get_my_chats(
             "event_name": event_map.get(c.event_id, f"Событие #{c.event_id}"),
             "created_at": c.created_at,
             "members": members_map.get(c.id, []),
+            "last_message_text": (last_by_chat[c.id].text if c.id in last_by_chat else None),
+            "last_message_at": (last_by_chat[c.id].created_at if c.id in last_by_chat else None),
+            "last_message_user_id": (last_by_chat[c.id].user_id if c.id in last_by_chat else None),
+            "last_message_username": (
+                user_map.get(last_by_chat[c.id].user_id) if c.id in last_by_chat else None
+            ),
         }
         for c in chats
     ]
@@ -86,3 +124,4 @@ def create_message(
 ):
     _ensure_member(db, chat_id, current_user.id)
     return crud.send_message_to_chat(db, chat_id, current_user.id, body.text)
+

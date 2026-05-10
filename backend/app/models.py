@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import (
     Column,
@@ -16,6 +16,9 @@ from sqlalchemy.orm import relationship
 
 from app.database import Base
 
+def utc_now():
+    return datetime.now(timezone.utc)
+
 
 # -------------------------
 # Связь пользователь — интерес
@@ -31,10 +34,10 @@ class UserInterest(Base):
 
     weight = Column(Float, default=1.0, nullable=False)
     source = Column(String, default="manual", nullable=False)  # manual/auto
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
 
-    updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    last_decay_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utc_now, nullable=False)
+    last_decay_at = Column(DateTime, default=utc_now, nullable=False)
 
     user = relationship("User", back_populates="user_interests", passive_deletes=True)
     interest = relationship("Interest", back_populates="user_interests", passive_deletes=True)
@@ -140,7 +143,7 @@ class EventInterest(Base):
     interest_id = Column(Integer, ForeignKey("interests.id", ondelete="CASCADE"), nullable=False, index=True)
 
     weight = Column(Float, default=1.0, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
 
     event = relationship("Event", back_populates="event_interests", passive_deletes=True)
     interest = relationship("Interest", back_populates="event_interests", passive_deletes=True)
@@ -158,7 +161,7 @@ class Event(Base):
     description = Column(String)
     date_time = Column(DateTime)
 
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
 
     img_link = Column(String, nullable=True)
     is_allowed_payment = Column(Boolean, default=False)
@@ -217,6 +220,13 @@ class Event(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
         uselist=False,
+    )
+
+    archives = relationship(
+        "ArchivedEvent",
+        back_populates="event",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
 
 
@@ -279,6 +289,18 @@ class FavoriteEvent(Base):
     event = relationship("Event", back_populates="favorites", passive_deletes=True)
 
 
+class ArchivedEvent(Base):
+    __tablename__ = "archived_events"
+    __table_args__ = (UniqueConstraint("event_id", name="uq_archived_event"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
+    creator_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
+
+    event = relationship("Event", back_populates="archives", passive_deletes=True)
+
+
 # -------------------------
 # Заявки на участие
 # -------------------------
@@ -297,8 +319,18 @@ class EventJoinRequest(Base):
 
     event = relationship("Event", back_populates="join_requests", passive_deletes=True)
 
-    requester = relationship("User", foreign_keys=[requester_id], passive_deletes=True)
-    creator = relationship("User", foreign_keys=[creator_id], passive_deletes=True)
+    requester = relationship(
+        "User",
+        foreign_keys=[requester_id],
+        passive_deletes=True,
+        overlaps="join_requests_sent",
+    )
+    creator = relationship(
+        "User",
+        foreign_keys=[creator_id],
+        passive_deletes=True,
+        overlaps="join_requests_received",
+    )
 
     notifications = relationship(
         "Notification",
@@ -330,7 +362,7 @@ class Notification(Base):
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
-    user = relationship("User", foreign_keys=[user_id], passive_deletes=True)
+    user = relationship("User", foreign_keys=[user_id], passive_deletes=True, overlaps="notifications")
     event = relationship("Event", back_populates="notifications", passive_deletes=True)
     request = relationship("EventJoinRequest", back_populates="notifications", passive_deletes=True)
 
@@ -346,7 +378,7 @@ class Chat(Base):
     id = Column(Integer, primary_key=True, index=True)
 
     event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
 
     event = relationship("Event", back_populates="chat", passive_deletes=True)
 
@@ -377,7 +409,7 @@ class ChatMember(Base):
     chat_id = Column(Integer, ForeignKey("chats.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
 
-    joined_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    joined_at = Column(DateTime, default=utc_now, nullable=False)
 
     chat = relationship("Chat", back_populates="members", passive_deletes=True)
     user = relationship("User", back_populates="chat_memberships", passive_deletes=True)
@@ -395,7 +427,8 @@ class Message(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
 
     text = Column(Text, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
 
     chat = relationship("Chat", back_populates="messages", passive_deletes=True)
     user = relationship("User", back_populates="messages", passive_deletes=True)
+

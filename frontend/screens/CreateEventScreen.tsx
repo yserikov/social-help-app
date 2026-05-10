@@ -19,6 +19,8 @@ import { useNavigation } from '@react-navigation/native';
 import Icon, { Icons } from '../components/Icons';
 import LiquidGlass from '../components/LiquidGlass';
 import ScreenBackground from '../components/ScreenBackground';
+import { useAppTheme } from '../theme/AppThemeContext';
+import type { ThemeColors } from '../theme/palettes';
 
 import { API_URL, createEvent, getInterests } from '../api/api';
 
@@ -84,8 +86,12 @@ const maskTimeInput = (value: string) => {
 // -------------------- AddressAutocomplete (fast) --------------------
 function AddressAutocomplete({
   onSelect,
+  styles,
+  placeholderColor,
 }: {
   onSelect: (coords: string, label: string) => void;
+  styles: ReturnType<typeof createStyles>;
+  placeholderColor: string;
 }) {
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState<GeocodeSuggestion[]>([]);
@@ -163,7 +169,7 @@ function AddressAutocomplete({
       <TextInput
         style={styles.input}
         placeholder="Адрес события"
-        placeholderTextColor="#1f4f73"
+        placeholderTextColor={placeholderColor}
         value={query}
         onChangeText={fetchSuggestions}
         autoCorrect={false}
@@ -200,6 +206,8 @@ function AddressAutocomplete({
 // -------------------- Screen --------------------
 export default function CreateEventScreen() {
   const navigation = useNavigation<any>();
+  const { colors, themeId } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors), [themeId]);
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -215,6 +223,7 @@ export default function CreateEventScreen() {
 
   const [maxParticipants, setMaxParticipants] = useState('');
   const [imageUri, setImageUri] = useState<string | null>(null);
+  const [webImageFile, setWebImageFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   // ✅ interests
@@ -319,6 +328,47 @@ export default function CreateEventScreen() {
   };
 
   const pickImage = async () => {
+    if (Platform.OS === 'web') {
+      try {
+        const result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          allowsEditing: true,
+          quality: 0.8,
+        });
+
+        if (!result.canceled && result.assets?.length) {
+          const asset = result.assets[0] as any;
+          setImageUri(asset.uri || null);
+          setWebImageFile(asset.file ?? null);
+          return;
+        }
+      } catch (e) {
+        console.warn('expo web picker failed, fallback to input:', e);
+      }
+
+      if (typeof document === 'undefined') return;
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.style.position = 'fixed';
+      input.style.left = '-9999px';
+      document.body.appendChild(input);
+
+      input.onchange = () => {
+        const file = input.files?.[0];
+        if (!file) {
+          document.body.removeChild(input);
+          return;
+        }
+        setWebImageFile(file);
+        setImageUri(URL.createObjectURL(file));
+        document.body.removeChild(input);
+      };
+
+      input.click();
+      return;
+    }
+
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
       Alert.alert('Нет доступа', 'Нужно разрешение на галерею');
@@ -331,7 +381,10 @@ export default function CreateEventScreen() {
       quality: 0.8,
     });
 
-    if (!result.canceled) setImageUri(result.assets[0].uri);
+    if (!result.canceled) {
+      setImageUri(result.assets[0].uri);
+      setWebImageFile(null);
+    }
   };
 
   const handleCreate = async () => {
@@ -378,7 +431,9 @@ export default function CreateEventScreen() {
     // ✅ т.к. оплата убрана из UI — событие всегда бесплатное
     form.append('is_allowed_payment', 'false');
 
-    if (imageUri) {
+    if (Platform.OS === 'web' && webImageFile) {
+      form.append('image', webImageFile, webImageFile.name);
+    } else if (imageUri) {
       const filename = imageUri.split('/').pop() || `image_${Date.now()}.jpg`;
       form.append('image', { uri: imageUri, name: filename, type: 'image/jpeg' } as any);
     }
@@ -390,7 +445,7 @@ export default function CreateEventScreen() {
       navigation.goBack();
     } catch (e) {
       console.error(e);
-      Alert.alert('Ошибка', 'Не удалось создать событие');
+      Alert.alert('Ошибка', (e as any)?.response?.data?.detail || 'Не удалось создать событие');
     } finally {
       setSubmitting(false);
     }
@@ -436,7 +491,7 @@ export default function CreateEventScreen() {
                 style={styles.headerIconButton}
                 activeOpacity={0.7}
               >
-                <Icon type={Icons.Feather} name="chevron-left" color="#0b3a5b" size={22} />
+                <Icon type={Icons.Feather} name="chevron-left" color={colors.textPrimary} size={22} />
               </TouchableOpacity>
               <Text style={styles.title}>Создать событие</Text>
             </View>
@@ -446,7 +501,7 @@ export default function CreateEventScreen() {
           <TextInput
             style={styles.input}
             placeholder="Название"
-            placeholderTextColor="#1f4f73"
+            placeholderTextColor={colors.textMuted}
             value={name}
             onChangeText={setName}
           />
@@ -454,7 +509,7 @@ export default function CreateEventScreen() {
           <TextInput
             style={[styles.input, styles.multiline]}
             placeholder="Описание"
-            placeholderTextColor="#1f4f73"
+            placeholderTextColor={colors.textMuted}
             value={description}
             onChangeText={setDescription}
             multiline
@@ -491,7 +546,7 @@ export default function CreateEventScreen() {
                   keyboardType="numeric"
                   maxLength={10}
                   autoCorrect={false}
-                  placeholderTextColor="#1f4f73"
+                  placeholderTextColor={colors.textMuted}
                 />
                 <TouchableOpacity onPress={() => setShowDatePicker(true)} style={styles.dtIconButton} activeOpacity={0.75}>
                   <Icon type={Icons.Feather} name="calendar" color="#168bd6" size={18} />
@@ -510,7 +565,7 @@ export default function CreateEventScreen() {
                   keyboardType="numeric"
                   maxLength={5}
                   autoCorrect={false}
-                  placeholderTextColor="#1f4f73"
+                  placeholderTextColor={colors.textMuted}
                 />
                 <TouchableOpacity onPress={() => setShowTimePicker(true)} style={styles.dtIconButton} activeOpacity={0.75}>
                   <Icon type={Icons.Feather} name="clock" color="#168bd6" size={18} />
@@ -539,6 +594,8 @@ export default function CreateEventScreen() {
           )}
 
           <AddressAutocomplete
+            styles={styles}
+            placeholderColor={colors.textMuted}
             onSelect={(coordsStr, label) => {
               setCoords(coordsStr);
               setAddressLabel(label);
@@ -550,7 +607,7 @@ export default function CreateEventScreen() {
           <TextInput
             style={styles.input}
             placeholder="Макс. участников"
-            placeholderTextColor="#1f4f73"
+            placeholderTextColor={colors.textMuted}
             value={maxParticipants}
             onChangeText={setMaxParticipants}
             keyboardType="number-pad"
@@ -730,7 +787,7 @@ const FIELD_BG = 'rgba(255,255,255,0.2)';
 const FIELD_BORDER = 'rgba(255,255,255,0.62)';
 const PRIMARY = '#168bd6';
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   kav: { flex: 1, minHeight: 0 },
   content: { padding: 14, paddingBottom: 120, overflow: 'hidden' },
 
@@ -765,7 +822,7 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 2,
   },
-  title: { fontSize: 24, fontWeight: '800', color: '#0b3a5b', letterSpacing: 0.2, flexShrink: 1 },
+  title: { fontSize: 24, fontWeight: '800', color: colors.textPrimary, letterSpacing: 0.2, flexShrink: 1 },
 
   input: {
     backgroundColor: FIELD_BG,
@@ -773,7 +830,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 14,
     marginBottom: 12,
-    color: '#072b45',
+    color: colors.textPrimary,
     borderWidth: 1,
     borderColor: FIELD_BORDER,
     fontSize: 15,
@@ -789,8 +846,8 @@ const styles = StyleSheet.create({
     borderColor: FIELD_BORDER,
   },
   interestsHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  interestsTitle: { fontSize: 15, color: '#0b3a5b', fontWeight: '700', flexShrink: 1 },
-  interestsSub: { marginTop: 8, color: '#4f7c98', fontSize: 12 },
+  interestsTitle: { fontSize: 15, color: colors.textPrimary, fontWeight: '700', flexShrink: 1 },
+  interestsSub: { marginTop: 8, color: colors.textSecondary, fontSize: 12 },
   interestsBtn: {
     backgroundColor: 'rgba(255,255,255,0.32)',
     paddingHorizontal: 14,
@@ -818,7 +875,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: FIELD_BORDER,
   },
-  chipText: { color: '#0d324c', fontSize: 13, fontWeight: '600' },
+  chipText: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
 
   dtRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
   dtButton: {
@@ -830,7 +887,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: FIELD_BORDER,
   },
-  dtLabel: { fontSize: 12, color: '#365d7c', marginBottom: 6, fontWeight: '700', letterSpacing: 0.3 },
+  dtLabel: { fontSize: 12, color: colors.textSecondary, marginBottom: 6, fontWeight: '700', letterSpacing: 0.3 },
   dtInputRow: {
     position: 'relative',
     flexDirection: 'row',
@@ -839,7 +896,7 @@ const styles = StyleSheet.create({
   dtInput: {
     flex: 1,
     minWidth: 0,
-    color: '#072b45',
+    color: colors.textPrimary,
     fontSize: 15,
     fontWeight: '600',
     paddingVertical: 0,
@@ -860,7 +917,7 @@ const styles = StyleSheet.create({
     borderColor: FIELD_BORDER,
   },
 
-  hint: { color: '#4f7c98', marginTop: -4, marginBottom: 12, fontSize: 12 },
+  hint: { color: colors.textSecondary, marginTop: -4, marginBottom: 12, fontSize: 12 },
 
   inputButton: {
     backgroundColor: FIELD_BG,
@@ -871,7 +928,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: FIELD_BORDER,
   },
-  inputButtonText: { color: '#2f5c80', fontSize: 14, fontWeight: '600' },
+  inputButtonText: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
 
   submitBtn: {
     backgroundColor: FIELD_BG,
@@ -895,7 +952,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 12,
   },
-  cancelText: { color: '#0b3a5b', fontSize: 16, fontWeight: '700', letterSpacing: 0.3 },
+  cancelText: { color: colors.textPrimary, fontSize: 16, fontWeight: '700', letterSpacing: 0.3 },
 
   autocompleteContainer: { marginBottom: 12 },
   loadingIndicator: { position: 'absolute', right: 16, top: 16 },
@@ -911,7 +968,7 @@ const styles = StyleSheet.create({
     marginTop: -4,
   },
   suggestionItem: { padding: 12, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.5)' },
-  suggestionText: { fontSize: 14, color: '#0d324c' },
+  suggestionText: { fontSize: 14, color: colors.textPrimary },
 
   modalOverlay: {
     flex: 1,
@@ -933,9 +990,9 @@ const styles = StyleSheet.create({
     minHeight: 340,
   },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: '#0b3a5b' },
-  modalClose: { fontSize: 22, color: '#5b84a2', paddingHorizontal: 6, paddingVertical: 4 },
-  modalSubtitle: { color: '#5b84a2', marginBottom: 12 },
+  modalTitle: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
+  modalClose: { fontSize: 22, color: colors.textSecondary, paddingHorizontal: 6, paddingVertical: 4 },
+  modalSubtitle: { color: colors.textSecondary, marginBottom: 12 },
   modalDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.4)' },
 
   interestRow: {
@@ -949,7 +1006,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.5)',
   },
   interestRowSelected: { backgroundColor: 'rgba(192, 232, 255, 0.35)', borderColor: 'rgba(120,200,255,0.55)' },
-  interestName: { flex: 1, fontSize: 16, color: '#0d324c' },
+  interestName: { flex: 1, fontSize: 16, color: colors.textPrimary },
   interestNameSelected: { fontWeight: '700' },
 
   saveBtn: {
@@ -984,7 +1041,7 @@ const styles = StyleSheet.create({
   pickerTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0b3a5b',
+    color: colors.textPrimary,
     textAlign: 'center',
     marginBottom: 8,
   },
@@ -1008,7 +1065,7 @@ const styles = StyleSheet.create({
     backgroundColor: FIELD_BG,
     borderColor: FIELD_BORDER,
   },
-  pickerBtnGhostText: { color: '#0b3a5b', fontWeight: '700', fontSize: 15 },
+  pickerBtnGhostText: { color: colors.textPrimary, fontWeight: '700', fontSize: 15 },
   pickerBtnPrimary: {
     backgroundColor: PRIMARY,
     borderColor: 'rgba(255,255,255,0.45)',

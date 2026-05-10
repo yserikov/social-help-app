@@ -18,12 +18,24 @@ import Icon, { Icons } from '../components/Icons';
 import ScreenBackground from '../components/ScreenBackground';
 import { getChats, getChatMessages, sendMessageToChat, getProfile } from '../api/api';
 import { useAppTheme, type AppTheme } from '../theme/AppThemeContext';
+import { useNavigation } from '@react-navigation/native';
 
 type Chat = {
   id: number;
   event_id: number;
   event_name: string;
   created_at: string;
+  last_message_text?: string | null;
+  last_message_at?: string | null;
+  last_message_user_id?: number | null;
+  last_message_username?: string | null;
+  members?: Array<{
+    id: number;
+    user_id: number;
+    chat_id: number;
+    joined_at: string;
+    username?: string | null;
+  }>;
 };
 
 type Message = {
@@ -39,6 +51,7 @@ type Message = {
 };
 
 const ChatScreen = () => {
+  const navigation = useNavigation<any>();
   const theme = useAppTheme();
   const styles = useMemo(() => createChatStyles(theme), [theme.themeId]);
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
@@ -103,6 +116,14 @@ const ChatScreen = () => {
   }, [activeChat, loadMessages]);
 
   const openChat = (chat: Chat) => setActiveChat(chat);
+  const openChatInfo = () => {
+    if (!activeChat) return;
+    navigation.navigate('ChatInfo', {
+      chatId: activeChat.id,
+      eventName: activeChat.event_name,
+      members: activeChat.members || [],
+    });
+  };
 
   const goBackToChats = () => {
     setActiveChat(null);
@@ -120,6 +141,7 @@ const ChatScreen = () => {
       await sendMessageToChat(activeChat.id, text);
       setNewMessage('');
       await loadMessages(activeChat.id);
+      await loadChats();
       listRef.current?.scrollToOffset({ offset: 0, animated: true });
     } catch (e) {
       console.error('Ошибка при отправке сообщения:', e);
@@ -127,21 +149,33 @@ const ChatScreen = () => {
     }
   };
 
-  const renderChatItem = ({ item }: { item: Chat }) => (
-    <TouchableOpacity style={styles.chatItem} onPress={() => openChat(item)} activeOpacity={0.7}>
-      <View style={styles.chatAvatar}>
-        <Text style={styles.chatAvatarText}>{item.event_name.charAt(0).toUpperCase()}</Text>
-      </View>
-      <View style={styles.chatInfo}>
-        <Text style={styles.chatTitle} numberOfLines={1}>{item.event_name}</Text>
-        <Text style={styles.chatSub} numberOfLines={1}>Чат события</Text>
-      </View>
-    </TouchableOpacity>
-  );
+  const renderChatItem = ({ item }: { item: Chat }) => {
+    const lastText = item.last_message_text?.trim();
+    const isMineLast = item.last_message_user_id === currentUserId;
+    const prefix = lastText ? (isMineLast ? 'Вы: ' : '') : '';
 
-  const renderMessageItem = ({ item }: { item: Message }) => {
+    return (
+      <TouchableOpacity style={styles.chatItem} onPress={() => openChat(item)} activeOpacity={0.7}>
+        <View style={styles.chatAvatar}>
+          <Text style={styles.chatAvatarText}>{item.event_name.charAt(0).toUpperCase()}</Text>
+        </View>
+        <View style={styles.chatInfo}>
+          <Text style={styles.chatTitle} numberOfLines={1}>{item.event_name}</Text>
+          <Text style={styles.chatSub} numberOfLines={1}>
+            {lastText ? `${prefix}${lastText}` : 'Чат события'}
+          </Text>
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
+  const renderMessageItem = ({ item, index }: { item: Message; index: number }) => {
     const username = item.user?.username ?? 'Неизвестный';
     const isMyMessage = currentUserId !== null && item.user_id === currentUserId;
+    const hasNewerOtherMessage = isMyMessage
+      ? messages.slice(0, index).some((m) => m.user_id !== currentUserId)
+      : false;
+    const readMark = hasNewerOtherMessage ? '✓✓' : '✓';
 
     if (!item.user) {
       console.warn('Сообщение без user:', item);
@@ -155,9 +189,11 @@ const ChatScreen = () => {
     return (
       <View style={[styles.messageWrapper, isMyMessage && styles.messageWrapperMy]}>
         <View style={[styles.messageBubble, isMyMessage ? styles.bubbleMy : styles.bubbleOther]}>
-          {!isMyMessage && <Text style={styles.messageUsername}>{username}</Text>}
+          <Text style={styles.messageUsername}>{isMyMessage ? 'Вы' : username}</Text>
           <Text style={[styles.messageText, isMyMessage && styles.messageTextMy]}>{item.text}</Text>
-          <Text style={[styles.messageTime, isMyMessage && styles.messageTimeMy]}>{messageTime}</Text>
+          <Text style={[styles.messageTime, isMyMessage && styles.messageTimeMy]}>
+            {isMyMessage ? `${messageTime} ${readMark}` : messageTime}
+          </Text>
         </View>
       </View>
     );
@@ -209,9 +245,9 @@ const ChatScreen = () => {
           <Text style={styles.backArrow}>←</Text>
         </TouchableOpacity>
         <Text style={styles.chatHeaderTitle} numberOfLines={1}>{activeChat?.event_name}</Text>
-        <View style={styles.headerIconButton}>
+        <TouchableOpacity onPress={openChatInfo} style={styles.headerIconButton} activeOpacity={0.7}>
           <Text style={styles.chatHeaderAvatarText}>{activeChat?.event_name.charAt(0).toUpperCase()}</Text>
-        </View>
+        </TouchableOpacity>
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -409,7 +445,7 @@ function createChatStyles(theme: AppTheme) {
   messagesList: {
     paddingHorizontal: 8,
     paddingBottom: 12,
-    paddingTop: 88,
+    paddingTop: 128,
   },
 
   // Сообщения
@@ -470,7 +506,7 @@ function createChatStyles(theme: AppTheme) {
   inputContainer: {
     marginHorizontal: 14,
     marginTop: 6,
-    marginBottom: 10,
+    marginBottom: 88,
     backgroundColor: colors.cardGlass,
     borderWidth: 1,
     borderColor: colors.borderGlass,
@@ -480,7 +516,7 @@ function createChatStyles(theme: AppTheme) {
   },
   inputRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
   },
   input: {
     flex: 1,

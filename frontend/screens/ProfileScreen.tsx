@@ -10,6 +10,7 @@ import {
   ScrollView,
   Modal,
   FlatList,
+  Platform,
 } from 'react-native';
 import { CommonActions, useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
@@ -35,7 +36,6 @@ import {
 
 type RootStackParamList = {
   Login: undefined;
-  MyRating: undefined;
   Applications: undefined;
   Settings: undefined;
 };
@@ -46,8 +46,6 @@ interface Profile {
   id: number;
   email: string;
   avatar: string | null;
-  rating?: number;
-  points?: number;
 }
 
 interface EventItem {
@@ -65,22 +63,10 @@ export default function ProfileScreen() {
   const theme = useAppTheme();
   const styles = useMemo(() => createProfileStyles(theme), [theme.themeId]);
 
-  // ✅ Заглушки для презентации (используются, если реальные данные пустые/0)
-  const DEMO_STATS = useMemo(
-    () => ({
-      rating: 4.8,
-      points: 1560,
-      eventsCount: 12,
-    }),
-    []
-  );
-
   const [profile, setProfile] = useState<Profile>({
     id: 0,
     email: '',
     avatar: null,
-    rating: 0,
-    points: 0,
   });
 
   const [events, setEvents] = useState<EventItem[]>([]);
@@ -88,7 +74,6 @@ export default function ProfileScreen() {
   const [loadingEvents, setLoadingEvents] = useState(true);
 
   const [showEvents, setShowEvents] = useState(false);
-  const [showPoints, setShowPoints] = useState(false);
 
   // ✅ интересы
   const [allInterests, setAllInterests] = useState<Interest[]>([]);
@@ -104,18 +89,7 @@ export default function ProfileScreen() {
       .filter(Boolean) as string[];
   }, [allInterests, myInterests]);
 
-  // ✅ UI значения: если бэк вернул 0/пусто — показываем демо
-  const uiRating =
-    typeof profile.rating === 'number' && profile.rating > 0
-      ? profile.rating
-      : DEMO_STATS.rating;
-
-  const uiPoints =
-    typeof profile.points === 'number' && profile.points > 0
-      ? profile.points
-      : DEMO_STATS.points;
-
-  const uiEventsCount = events.length > 0 ? events.length : DEMO_STATS.eventsCount;
+  const uiEventsCount = events.length;
 
   useEffect(() => {
     (async () => {
@@ -128,8 +102,6 @@ export default function ProfileScreen() {
           id: user.id,
           email: user.email,
           avatar: user.avatar_link || null,
-          rating: user.rating || 0,
-          points: user.points || 0,
         });
       } catch (err) {
         console.error(err);
@@ -179,6 +151,63 @@ export default function ProfileScreen() {
   };
 
   const pickImage = async () => {
+    if (Platform.OS === 'web') {
+      try {
+        const result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          allowsEditing: true,
+          quality: 0.8,
+        });
+
+        if (!result.canceled && result.assets?.length) {
+          const localUrl = result.assets[0].uri;
+          setProfile(prev => ({ ...prev, avatar: localUrl }));
+          const updated = await updateAvatar(localUrl);
+          setProfile(prev => ({
+            ...prev,
+            avatar: updated.avatar_link || prev.avatar,
+          }));
+          return;
+        }
+      } catch (e) {
+        console.warn('expo web picker failed, fallback to input:', e);
+      }
+
+      if (typeof document === 'undefined') return;
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.style.position = 'fixed';
+      input.style.left = '-9999px';
+      document.body.appendChild(input);
+
+      input.onchange = async () => {
+        const file = input.files?.[0];
+        if (!file) {
+          document.body.removeChild(input);
+          return;
+        }
+
+        const localUrl = URL.createObjectURL(file);
+        try {
+          setProfile(prev => ({ ...prev, avatar: localUrl }));
+          const updated = await updateAvatar(localUrl);
+          setProfile(prev => ({
+            ...prev,
+            avatar: updated.avatar_link || prev.avatar,
+          }));
+        } catch (err) {
+          console.error(err);
+          Alert.alert('Ошибка', 'Не удалось обновить аватар');
+        } finally {
+          document.body.removeChild(input);
+        }
+      };
+
+      input.click();
+      return;
+    }
+
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
       Alert.alert('Отказано в доступе', 'Разрешите доступ к галерее');
@@ -287,16 +316,17 @@ export default function ProfileScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <TouchableOpacity
-          style={styles.settingsBtn}
-          onPress={() => navigation.navigate('Settings')}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          activeOpacity={0.75}
-        >
-          <Icon type={Icons.Feather} name="settings" size={22} color={theme.colors.textPrimary} />
-        </TouchableOpacity>
         {/* Шапка профиля */}
         <View style={styles.header}>
+          <TouchableOpacity
+            style={styles.settingsBtn}
+            onPress={() => navigation.navigate('Settings')}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            activeOpacity={0.75}
+          >
+            <Icon type={Icons.Feather} name="settings" size={20} color={theme.colors.textPrimary} />
+          </TouchableOpacity>
+
           <TouchableOpacity onPress={pickImage} activeOpacity={0.8}>
             <View style={styles.avatarContainer}>
               <Image
@@ -314,16 +344,6 @@ export default function ProfileScreen() {
 
           {/* Статистика */}
           <View style={styles.statsRow}>
-            <View style={styles.statItem}>
-              <Text style={styles.statValue}>{uiRating.toFixed(1)}</Text>
-              <Text style={styles.statLabel}>Рейтинг</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statItem}>
-              <Text style={styles.statValue}>{uiPoints}</Text>
-              <Text style={styles.statLabel}>Баллы</Text>
-            </View>
-            <View style={styles.statDivider} />
             <View style={styles.statItem}>
               <Text style={styles.statValue}>{uiEventsCount}</Text>
               <Text style={styles.statLabel}>События</Text>
@@ -405,7 +425,6 @@ export default function ProfileScreen() {
             style={styles.menuItem}
             onPress={() => {
               setShowEvents(!showEvents);
-              setShowPoints(false);
             }}
             activeOpacity={0.7}
           >
@@ -414,44 +433,8 @@ export default function ProfileScreen() {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.menuText}>Откликнутые события</Text>
-              {/* ✅ тут тоже заглушка */}
               <Text style={styles.menuSubtext}>{uiEventsCount} событий</Text>
             </View>
-            <Text style={styles.menuArrow}>›</Text>
-          </TouchableOpacity>
-
-          <View style={styles.menuDivider} />
-
-          <TouchableOpacity
-            style={styles.menuItem}
-            onPress={() => {
-              setShowPoints(!showPoints);
-              setShowEvents(false);
-            }}
-            activeOpacity={0.7}
-          >
-            <View style={styles.menuIconContainer}>
-              <Icon type={Icons.Feather} name="star" color={theme.colors.accentDeep} size={20} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.menuText}>Мои баллы</Text>
-              {/* ✅ тут тоже заглушка */}
-              <Text style={styles.menuSubtext}>{uiPoints} баллов</Text>
-            </View>
-            <Text style={styles.menuArrow}>›</Text>
-          </TouchableOpacity>
-
-          <View style={styles.menuDivider} />
-
-          <TouchableOpacity
-            style={styles.menuItem}
-            onPress={() => navigation.navigate('MyRating')}
-            activeOpacity={0.7}
-          >
-            <View style={styles.menuIconContainer}>
-              <Icon type={Icons.Feather} name="award" color={theme.colors.accentDeep} size={20} />
-            </View>
-            <Text style={styles.menuText}>Мой рейтинг</Text>
             <Text style={styles.menuArrow}>›</Text>
           </TouchableOpacity>
 
@@ -510,24 +493,6 @@ export default function ProfileScreen() {
             ) : (
               <Text style={styles.emptyText}>Вы пока ни на одно событие не откликнулись</Text>
             )}
-          </View>
-        )}
-
-        {/* Контент баллов */}
-        {showPoints && (
-          <View style={styles.contentSection}>
-            <Text style={styles.sectionTitle}>История баллов</Text>
-            <View style={styles.pointsCard}>
-              <View style={styles.pointsIconContainer}>
-              <Icon type={Icons.Feather} name="star" color={theme.colors.accentDeep} size={40} />
-              </View>
-              {/* ✅ и тут заглушка */}
-              <Text style={styles.pointsValue}>{uiPoints}</Text>
-              <Text style={styles.pointsLabel}>Всего баллов</Text>
-              <Text style={styles.pointsDescription}>
-                Зарабатывайте баллы, участвуя в мероприятиях и выполняя задания!
-              </Text>
-            </View>
           </View>
         )}
 
@@ -614,10 +579,22 @@ function createProfileStyles(theme: AppTheme) {
   scrollContent: { paddingBottom: 120, position: 'relative' },
   settingsBtn: {
     position: 'absolute',
-    top: 4,
-    right: 8,
+    top: 12,
+    right: 12,
     zIndex: 20,
-    padding: 8,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: colors.cardGlassMid,
+    borderWidth: 1,
+    borderColor: colors.borderGlassSoft,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 2,
   },
 
   header: {
@@ -756,33 +733,6 @@ function createProfileStyles(theme: AppTheme) {
   eventDate: { fontSize: 12, color: colors.textSecondary, marginBottom: 12 },
   unrespondBtn: { backgroundColor: colors.accentDeep, borderRadius: 10, paddingVertical: 8, alignItems: 'center' },
   unrespondText: { color: '#fff', fontSize: 14, fontWeight: '600' },
-  pointsCard: {
-    backgroundColor: colors.cardGlass,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: colors.borderGlass,
-    padding: 24,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.08,
-    shadowRadius: 22,
-    elevation: 3,
-  },
-  pointsIconContainer: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: colors.cardGlassStrong,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  pointsValue: { fontSize: 48, fontWeight: '800', color: colors.accentDeep, marginBottom: 4 },
-  pointsLabel: { fontSize: 17, color: colors.textSecondary, marginBottom: 16 },
-  pointsDescription: { fontSize: 15, color: colors.textSecondary, textAlign: 'center', lineHeight: 20 },
   emptyText: { textAlign: 'center', color: colors.textSecondary, fontSize: 15, marginTop: 40 },
 
   modalOverlay: {

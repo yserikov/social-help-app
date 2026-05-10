@@ -33,7 +33,7 @@ export default function RegisterScreen() {
 
   const navigation = useNavigation<NavigationProp<RootStackParamList>>();
   const { colors, themeId } = useAppTheme();
-  const styles = useMemo(() => createRegisterStyles(colors), [themeId]);
+  const styles = useMemo(() => createRegisterStyles(colors, themeId), [colors, themeId]);
 
   const handleRegister = async () => {
     if (!email || !username || !password) {
@@ -89,7 +89,7 @@ export default function RegisterScreen() {
               emailFocused && styles.inputFocused,
             ]}
             placeholder="Email"
-            placeholderTextColor="#6f8ca3"
+            placeholderTextColor={themeId === "dark" ? colors.textSecondary : colors.textMuted}
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"
@@ -106,7 +106,7 @@ export default function RegisterScreen() {
               usernameFocused && styles.inputFocused,
             ]}
             placeholder="Имя пользователя"
-            placeholderTextColor="#6f8ca3"
+            placeholderTextColor={themeId === "dark" ? colors.textSecondary : colors.textMuted}
             value={username}
             onChangeText={setUsername}
             autoCapitalize="none"
@@ -122,7 +122,7 @@ export default function RegisterScreen() {
               passwordFocused && styles.inputFocused,
             ]}
             placeholder="Пароль"
-            placeholderTextColor="#6f8ca3"
+            placeholderTextColor={themeId === "dark" ? colors.textSecondary : colors.textMuted}
             value={password}
             onChangeText={setPassword}
             secureTextEntry
@@ -172,7 +172,8 @@ export default function RegisterScreen() {
   );
 }
 
-function createRegisterStyles(colors: ThemeColors) {
+function createRegisterStyles(colors: ThemeColors, themeId: "pastel" | "dark" | "lavender" | "warm") {
+  const isDark = themeId === "dark";
   return StyleSheet.create({
   container: {
     flex: 1,
@@ -229,7 +230,7 @@ function createRegisterStyles(colors: ThemeColors) {
   },
   subtitle: {
     fontSize: 15,
-    color: "#3d6f91",
+    color: colors.textSecondary,
   },
 
   liquidGlass: {
@@ -237,7 +238,7 @@ function createRegisterStyles(colors: ThemeColors) {
     paddingHorizontal: 22,
     paddingTop: 22,
     paddingBottom: 22,
-    backgroundColor: "rgba(255,255,255,0.16)",
+    backgroundColor: isDark ? "rgba(22,27,34,0.72)" : "rgba(255,255,255,0.16)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.55)",
     shadowColor: "#3a8fd5",
@@ -248,14 +249,14 @@ function createRegisterStyles(colors: ThemeColors) {
     overflow: "hidden",
   },
   input: {
-    backgroundColor: "rgba(255,255,255,0.32)",
+    backgroundColor: isDark ? "rgba(240,246,252,0.12)" : "rgba(255,255,255,0.32)",
     borderRadius: 16,
     paddingHorizontal: 18,
     paddingVertical: 15,
     fontSize: 17,
-    color: "#082f49",
+    color: colors.textPrimary,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.55)",
+    borderColor: isDark ? "rgba(240,246,252,0.35)" : "rgba(255,255,255,0.55)",
     marginBottom: 14,
     shadowColor: "#5aa9e6",
     shadowOffset: { width: 0, height: 8 },
@@ -264,8 +265,8 @@ function createRegisterStyles(colors: ThemeColors) {
     elevation: 1,
   },
   inputFocused: {
-    borderColor: "#6ec6ff",
-    backgroundColor: "rgba(255,255,255,0.5)",
+    borderColor: isDark ? colors.accent : "#6ec6ff",
+    backgroundColor: isDark ? "rgba(240,246,252,0.18)" : "rgba(255,255,255,0.5)",
     shadowOpacity: 0.18,
     shadowRadius: 18,
     elevation: 2,
@@ -303,7 +304,7 @@ function createRegisterStyles(colors: ThemeColors) {
   },
   loginText: {
     fontSize: 15,
-    color: "#3d6f91",
+    color: colors.textSecondary,
   },
   loginLink: {
     fontSize: 15,
@@ -317,7 +318,7 @@ function createRegisterStyles(colors: ThemeColors) {
   },
   footerText: {
     fontSize: 13,
-    color: "#5d8199",
+    color: colors.textMuted,
     textAlign: "center",
     lineHeight: 18,
   },

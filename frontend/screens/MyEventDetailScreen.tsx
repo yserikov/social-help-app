@@ -1,4 +1,4 @@
-import React, { useMemo as useReactMemo, useState } from 'react';
+import React, { useMemo as useReactMemo } from 'react';
 import {
   ScrollView,
   View,
@@ -9,10 +9,9 @@ import {
   Alert,
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
-import { useFocusEffect } from '@react-navigation/native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
-import { API_URL, archiveMyEvent, getEventById, unarchiveMyEvent } from '../api/api';
+import { API_URL } from '../api/api';
 import type { RootStackParamList } from '../App';
 import ScreenBackground from '../components/ScreenBackground';
 import { StackGlassHeader } from '../components/StackGlassHeader';
@@ -30,7 +29,6 @@ type EventItem = {
   address?: string;
   max_participants?: number;
   creator_id?: number;
-  is_archived?: boolean;
 };
 
 const joinApiUrl = (path: string) => {
@@ -43,34 +41,13 @@ export default function MyEventDetailScreen() {
   const route = useRoute<RouteT>();
   const navigation = useNavigation<any>();
   const item = route.params.item as EventItem;
-  const [currentItem, setCurrentItem] = useState<EventItem>(item);
-  const [archiveBusy, setArchiveBusy] = useState(false);
   const theme = useAppTheme();
   const styles = useReactMemo(() => createMyEventStyles(theme), [theme.themeId]);
 
-  useFocusEffect(
-    React.useCallback(() => {
-      let active = true;
-      (async () => {
-        try {
-          const fresh = await getEventById(item.id);
-          if (active) {
-            setCurrentItem((prev) => ({ ...fresh, is_archived: prev.is_archived }));
-          }
-        } catch {
-          // keep local item when refresh fails
-        }
-      })();
-      return () => {
-        active = false;
-      };
-    }, [item.id]),
-  );
-
   const eventImageUri = useReactMemo(() => {
-    if (!currentItem.img_link) return 'https://via.placeholder.com/400x250';
-    return currentItem.img_link.startsWith('http') ? currentItem.img_link : joinApiUrl(currentItem.img_link);
-  }, [currentItem.img_link]);
+    if (!item.img_link) return 'https://via.placeholder.com/400x250';
+    return item.img_link.startsWith('http') ? item.img_link : joinApiUrl(item.img_link);
+  }, [item.img_link]);
 
   const dateStr = useReactMemo(() => {
     return new Date(item.date_time).toLocaleString('ru-RU', {
@@ -80,39 +57,25 @@ export default function MyEventDetailScreen() {
       hour: '2-digit',
       minute: '2-digit',
     });
-  }, [currentItem.date_time]);
+  }, [item.date_time]);
 
   const onEdit = () => {
-    navigation.navigate('EditEvent', { item: currentItem });
+    Alert.alert('Редактирование', 'Пока что заглушка 🙂');
   };
 
   const onArchive = () => {
-    (async () => {
-      try {
-        setArchiveBusy(true);
-        if (currentItem.is_archived) {
-          await unarchiveMyEvent(currentItem.id);
-        } else {
-          await archiveMyEvent(currentItem.id);
-        }
-        navigation.goBack();
-      } catch (e: any) {
-        Alert.alert('Ошибка', e?.response?.data?.detail || 'Не удалось изменить архивный статус');
-      } finally {
-        setArchiveBusy(false);
-      }
-    })();
+    Alert.alert('Архив', 'Пока что заглушка 🙂');
   };
 
   const onShowOnMap = () => {
-    if (!currentItem.coordinates) {
+    if (!item.coordinates) {
       Alert.alert('Координаты отсутствуют', 'Невозможно показать это событие на карте.');
       return;
     }
     navigation.navigate('Map', {
-      eventCoordinates: currentItem.coordinates,
-      eventName: currentItem.name,
-      eventId: currentItem.id,
+      eventCoordinates: item.coordinates,
+      eventName: item.name,
+      eventId: item.id,
     });
   };
 
@@ -128,7 +91,7 @@ export default function MyEventDetailScreen() {
         <Image source={{ uri: eventImageUri }} style={styles.image} />
 
         <View style={[theme.glassCard, styles.header]}>
-          <Text style={styles.title}>{currentItem.name}</Text>
+          <Text style={styles.title}>{item.name}</Text>
         </View>
 
         <View style={[theme.glassCard, styles.infoBlock]}>
@@ -137,25 +100,25 @@ export default function MyEventDetailScreen() {
             <Text style={styles.infoText}>{dateStr}</Text>
           </View>
 
-          {currentItem.address ? (
+          {item.address ? (
             <View style={styles.infoRow}>
               <MaterialCommunityIcons name="map-marker-outline" size={16} color={theme.colors.textMuted} />
-              <Text style={[styles.infoText, { flex: 1 }]}>{currentItem.address}</Text>
+              <Text style={[styles.infoText, { flex: 1 }]}>{item.address}</Text>
             </View>
           ) : null}
 
-          {currentItem.max_participants ? (
+          {item.max_participants ? (
             <View style={styles.infoRow}>
               <MaterialCommunityIcons name="account-group-outline" size={16} color={theme.colors.textMuted} />
-              <Text style={styles.infoText}>Максимум участников: {currentItem.max_participants}</Text>
+              <Text style={styles.infoText}>Максимум участников: {item.max_participants}</Text>
             </View>
           ) : null}
         </View>
 
-        {currentItem.description ? (
+        {item.description ? (
           <View style={[theme.glassCard, styles.descriptionContainer]}>
             <Text style={styles.descriptionTitle}>Описание</Text>
-            <Text style={styles.description}>{currentItem.description}</Text>
+            <Text style={styles.description}>{item.description}</Text>
           </View>
         ) : null}
 
@@ -169,13 +132,8 @@ export default function MyEventDetailScreen() {
               <Text style={styles.actionButtonText}>Редактировать</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity
-              style={[styles.actionButton, styles.archiveButton, archiveBusy && { opacity: 0.65 }]}
-              onPress={onArchive}
-              activeOpacity={0.85}
-              disabled={archiveBusy}
-            >
-              <Text style={styles.actionButtonText}>{currentItem.is_archived ? 'Из архива' : 'В архив'}</Text>
+            <TouchableOpacity style={[styles.actionButton, styles.archiveButton]} onPress={onArchive} activeOpacity={0.85}>
+              <Text style={styles.actionButtonText}>В архив</Text>
             </TouchableOpacity>
           </View>
         </View>

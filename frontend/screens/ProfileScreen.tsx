@@ -25,7 +25,7 @@ import { useAppTheme, type AppTheme } from '../theme/AppThemeContext';
 import {
   getProfile,
   logoutUser,
-  updateAvatar,
+  uploadAvatar,
   getRespondedEvents,
   unrespondFromEvent,
   API_URL,
@@ -81,6 +81,7 @@ export default function ProfileScreen() {
   const [interestModalOpen, setInterestModalOpen] = useState(false);
   const [savingInterests, setSavingInterests] = useState(false);
   const [loadingInterests, setLoadingInterests] = useState(true);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
   const myInterestNames = useMemo(() => {
     const map = new Map(allInterests.map(i => [i.id, i.name]));
@@ -143,14 +144,36 @@ export default function ProfileScreen() {
   }, []);
 
   const buildImageUrl = (img?: string) => {
-    if (!img) return 'https://via.placeholder.com/300x150';
+    if (!img) return 'https://via.placeholder.com/100';
+    if (img.startsWith('blob:') || img.startsWith('file:')) return img;
     if (img.includes('://')) return img;
     const base = API_URL.replace(/\/+$/, '');
     const path = img.startsWith('/') ? img : `/${img}`;
     return `${base}${path}`;
   };
 
+  const uploadAvatarFile = async (source: File | string, previewUri?: string) => {
+    if (previewUri) {
+      setProfile(prev => ({ ...prev, avatar: previewUri }));
+    }
+    setUploadingAvatar(true);
+    try {
+      const updated = await uploadAvatar(source);
+      setProfile(prev => ({
+        ...prev,
+        avatar: updated.avatar_link || prev.avatar,
+      }));
+    } catch (err) {
+      console.error(err);
+      Alert.alert('Ошибка', 'Не удалось обновить аватар');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
   const pickImage = async () => {
+    if (uploadingAvatar) return;
+
     if (Platform.OS === 'web') {
       try {
         const result = await ImagePicker.launchImageLibraryAsync({
@@ -160,13 +183,17 @@ export default function ProfileScreen() {
         });
 
         if (!result.canceled && result.assets?.length) {
-          const localUrl = result.assets[0].uri;
-          setProfile(prev => ({ ...prev, avatar: localUrl }));
-          const updated = await updateAvatar(localUrl);
-          setProfile(prev => ({
-            ...prev,
-            avatar: updated.avatar_link || prev.avatar,
-          }));
+          const asset = result.assets[0] as { uri?: string; file?: File };
+          const file = asset.file ?? null;
+          const preview = asset.uri || (file ? URL.createObjectURL(file) : null);
+          if (file) {
+            await uploadAvatarFile(file, preview || undefined);
+          } else if (preview) {
+            const res = await fetch(preview);
+            const blob = await res.blob();
+            const converted = new File([blob], 'avatar.jpg', { type: blob.type || 'image/jpeg' });
+            await uploadAvatarFile(converted, preview);
+          }
           return;
         }
       } catch (e) {
@@ -183,25 +210,10 @@ export default function ProfileScreen() {
 
       input.onchange = async () => {
         const file = input.files?.[0];
-        if (!file) {
-          document.body.removeChild(input);
-          return;
-        }
+        document.body.removeChild(input);
+        if (!file) return;
 
-        const localUrl = URL.createObjectURL(file);
-        try {
-          setProfile(prev => ({ ...prev, avatar: localUrl }));
-          const updated = await updateAvatar(localUrl);
-          setProfile(prev => ({
-            ...prev,
-            avatar: updated.avatar_link || prev.avatar,
-          }));
-        } catch (err) {
-          console.error(err);
-          Alert.alert('Ошибка', 'Не удалось обновить аватар');
-        } finally {
-          document.body.removeChild(input);
-        }
+        await uploadAvatarFile(file, URL.createObjectURL(file));
       };
 
       input.click();
@@ -223,17 +235,7 @@ export default function ProfileScreen() {
 
     if (!result.canceled && result.assets.length > 0) {
       const uri = result.assets[0].uri;
-      try {
-        setProfile(prev => ({ ...prev, avatar: uri }));
-        const updated = await updateAvatar(uri);
-        setProfile(prev => ({
-          ...prev,
-          avatar: updated.avatar_link || prev.avatar,
-        }));
-      } catch (err) {
-        console.error(err);
-        Alert.alert('Ошибка', 'Не удалось обновить аватар');
-      }
+      await uploadAvatarFile(uri, uri);
     }
   };
 
@@ -327,12 +329,17 @@ export default function ProfileScreen() {
             <Icon type={Icons.Feather} name="settings" size={20} color={theme.colors.textPrimary} />
           </TouchableOpacity>
 
-          <TouchableOpacity onPress={pickImage} activeOpacity={0.8}>
+          <TouchableOpacity onPress={pickImage} activeOpacity={0.8} disabled={uploadingAvatar}>
             <View style={styles.avatarContainer}>
               <Image
                 source={{ uri: buildImageUrl(profile.avatar || undefined) }}
                 style={styles.avatar}
               />
+              {uploadingAvatar ? (
+                <View style={styles.avatarLoading}>
+                  <ActivityIndicator color="#fff" />
+                </View>
+              ) : null}
               <View style={styles.editBadge}>
                 <Text style={styles.editIcon}>✎</Text>
               </View>
@@ -615,6 +622,13 @@ function createProfileStyles(theme: AppTheme) {
   },
   avatarContainer: { position: 'relative', marginBottom: 12 },
   avatar: { width: 100, height: 100, borderRadius: 50, backgroundColor: colors.imagePlaceholder },
+  avatarLoading: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 50,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   editBadge: {
     position: 'absolute',
     right: 0,

@@ -204,8 +204,17 @@ export const getUserById = async (userId) => {
   return data;
 };
 
-export const updateAvatar = async (avatarLink) => {
-  const { data } = await axios.patch(apiUrl("/users/me/avatar/"), { avatar_link: avatarLink });
+export const uploadAvatar = async (imageSource) => {
+  const form = new FormData();
+  if (typeof File !== "undefined" && imageSource instanceof File) {
+    form.append("avatar", imageSource, imageSource.name);
+  } else if (typeof imageSource === "string" && imageSource) {
+    const filename = imageSource.split("/").pop() || `avatar_${Date.now()}.jpg`;
+    form.append("avatar", { uri: imageSource, name: filename, type: "image/jpeg" });
+  } else {
+    throw new Error("Не выбран файл аватара");
+  }
+  const { data } = await axios.post(apiUrl("/users/me/avatar/"), form);
   return data;
 };
 

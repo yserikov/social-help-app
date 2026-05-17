@@ -1,0 +1,155 @@
+@startuml db_schema
+title Схема базы данных
+
+' --- общие настройки ----------------------------------------------------
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam DefaultFontName "DejaVu Sans"
+skinparam DefaultFontSize 17
+skinparam linetype ortho
+skinparam nodesep 45
+skinparam ranksep 55
+skinparam ArrowThickness 1.4
+skinparam roundcorner 4
+skinparam TitleFontSize 22
+
+hide circle
+hide methods
+
+skinparam class {
+    BackgroundColor #FFFFFF
+    BorderColor #1F4E79
+    HeaderBackgroundColor #1F4E79
+    HeaderFontColor #FFFFFF
+    FontColor #FFFFFF
+    FontStyle bold
+    ArrowColor #555555
+    AttributeFontColor #1A1A1A
+    AttributeFontStyle plain
+}
+
+' --- сущности -----------------------------------------------------------
+!define T(x) <color:#FFFFFF><b>x</b></color>
+
+entity "T(users)" as users {
+    + **id** : bigint <<PK>>
+    --
+    username      : varchar(64)  NN
+    email         : varchar(255) NN
+    password_hash : text          NN
+    avatar_link   : text
+}
+
+entity "T(interests)" as interests {
+    + **id** : bigint <<PK>>
+    --
+    name : varchar(80) NN
+}
+
+entity "T(user_interests)" as user_interests {
+    + **user_id**     : bigint <<PK, FK>>
+    + **interest_id** : bigint <<PK, FK>>
+}
+
+entity "T(event_interests)" as event_interests {
+    + **event_id**    : bigint <<PK, FK>>
+    + **interest_id** : bigint <<PK, FK>>
+}
+
+entity "T(events)" as events {
+    + **id** : bigint <<PK>>
+    --
+    name             : varchar      NN
+    description      : varchar
+    date_time        : datetime
+    created_at       : datetime     NN
+    img_link         : varchar
+    coordinates      : varchar
+    address          : varchar
+    max_participants : int
+    creator_id       : bigint <<FK>> NN
+}
+
+entity "T(favorites)" as favorites {
+    + **id** : bigint <<PK>>
+    --
+    user_id  : bigint <<FK>> NN
+    event_id : bigint <<FK>> NN
+}
+
+entity "T(participation_requests)" as requests {
+    + **id** : bigint <<PK>>
+    --
+    event_id   : bigint <<FK>>    NN
+    user_id    : bigint <<FK>>    NN
+    status     : request_status   NN
+    created_at : timestamptz      NN
+    updated_at : timestamptz      NN
+}
+
+entity "T(chats)" as chats {
+    + **id** : bigint <<PK>>
+    --
+    event_id   : bigint <<FK>> NN
+    created_at : timestamptz   NN
+}
+
+entity "T(chat_participants)" as chat_participants {
+    + **chat_id** : bigint <<PK, FK>>
+    + **user_id** : bigint <<PK, FK>>
+    --
+    joined_at : timestamptz NN
+}
+
+entity "T(messages)" as messages {
+    + **id** : bigint <<PK>>
+    --
+    chat_id    : bigint <<FK>> NN
+    user_id    : bigint <<FK>> NN
+    text       : text          NN
+    created_at : timestamptz   NN
+}
+
+' --- связи (нотация IE, от таблицы к таблице) ---------------------------
+' интересы пользователей / событий
+users          ||--o{ user_interests
+interests      ||--o{ user_interests
+events         ||--o{ event_interests
+interests      ||--o{ event_interests
+
+' события, создаваемые пользователем
+users          ||--o{ events            : "creator"
+
+' избранное и заявки
+users          ||--o{ favorites
+events         ||--o{ favorites
+users          ||--o{ requests
+events         ||--o{ requests
+
+' чат события (создаётся после первой принятой заявки) и сообщения
+events             ||--o| chats
+chats              ||--o{ chat_participants
+users              ||--o{ chat_participants
+chats              ||--o{ messages
+users              ||--o{ messages
+
+' --- подсказки для вертикальной раскладки в 2 колонки -------------------
+' левый столбец сверху вниз
+users             -[hidden]down- user_interests
+user_interests    -[hidden]down- events
+events            -[hidden]down- favorites
+favorites         -[hidden]down- chats
+chats             -[hidden]down- chat_participants
+
+' правый столбец сверху вниз
+interests         -[hidden]down- event_interests
+event_interests   -[hidden]down- requests
+requests          -[hidden]down- messages
+
+' горизонтальные пары
+users             -[hidden]right- interests
+user_interests    -[hidden]right- event_interests
+favorites         -[hidden]right- event_interests
+chat_participants -[hidden]right- messages
+
+@enduml

@@ -1,0 +1,61 @@
+// Часть 2 из 2 — пользователи и чаты
+// dbdiagram.io → отдельная диаграмма → Import → DBML
+// Таблица users — та же, что на части 1 (для связей с чатом)
+// events только на части 1; у chats — ссылка event_id
+
+Project event_app_part2 {
+  database_type: "PostgreSQL"
+  Note: 'Часть 2: чаты участников. События (events) — на диаграмме части 1.'
+}
+
+// ---------- пользователи (дубликат схемы — нужен для FK чатов) ------------
+
+Table users {
+  id            bigint        [pk, increment]
+  username      varchar(64)   [not null]
+  email         varchar(255)  [not null, unique]
+  password_hash text          [not null]
+  avatar_link   text
+}
+
+// ---------- чаты --------------------------------------------------------
+
+Table chats {
+  id         bigint      [pk, increment]
+  event_id   bigint      [not null, unique, note: 'FK → events.id (часть 1)']
+  created_at timestamptz [not null]
+}
+
+Table chat_participants {
+  chat_id   bigint      [not null]
+  user_id   bigint      [not null]
+  joined_at timestamptz [not null]
+
+  Indexes {
+    (chat_id, user_id) [pk]
+  }
+}
+
+Table messages {
+  id         bigint      [pk, increment]
+  chat_id    bigint      [not null]
+  user_id    bigint      [not null]
+  text       text        [not null]
+  created_at timestamptz [not null]
+}
+
+Ref: chat_participants.chat_id > chats.id
+Ref: chat_participants.user_id > users.id
+
+Ref: messages.chat_id > chats.id
+Ref: messages.user_id > users.id
+
+TableGroup "Пользователи" {
+  users
+}
+
+TableGroup "Чаты" {
+  chats
+  chat_participants
+  messages
+}

@@ -1,0 +1,81 @@
+@startuml
+title Диаграмма развёртывания мобильного приложения
+
+skinparam ranksep 40
+skinparam nodesep 35
+
+skinparam backgroundColor #F8F9FA
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam titleFontSize 18
+skinparam ArrowColor #555555
+skinparam ArrowFontSize 13
+skinparam ArrowFontColor #333333
+
+skinparam node {
+  BackgroundColor #EBF3FB
+  BorderColor #4472C4
+  BorderThickness 2
+  FontColor #1E2761
+  FontSize 15
+  FontStyle bold
+}
+
+skinparam component {
+  BackgroundColor #FFFFFF
+  BorderColor #7EB6E4
+  FontColor #1E2761
+  FontSize 15
+}
+
+skinparam cloud {
+  BackgroundColor #D6E4F0
+  BorderColor #6C8EBF
+  FontColor #1E2761
+  FontSize 15
+}
+
+skinparam note {
+  BackgroundColor #FFFDE7
+  BorderColor #BDBDBD
+  FontSize 15
+}
+
+node "Смартфон пользователя\n(iOS / Android)" as Phone {
+  component "Мобильное приложение\nReact Native (Expo)\nTypeScript" as App
+}
+
+cloud "Интернет" as Internet
+
+cloud "Картографический сервис\n(Nominatim / OSM)" as MapService
+
+node "Сервер приложения" as AppServer {
+  node "Docker / Runtime" as Docker {
+    component "Backend API\nFastAPI (REST)\nUvicorn" as API
+  }
+}
+
+cloud "PostgreSQL\nБаза данных" as DB
+
+cloud "Хранилище изображений\nstatic/" as Storage
+
+cloud "OneSignal\n(push, опционально)" as Push
+
+App --> Internet : HTTPS\nREST (JSON)\nJWT
+
+Internet --> AppServer : HTTPS (API)
+
+API -right-> DB : ORM:\nSQLAlchemy
+
+API -right-> Storage : загрузка /\nраздача img_link
+
+API -right-> MapService : геокодинг\n/search, reverse
+
+App ..> MapService : отображение карты\n(react-native-maps)
+
+API ..> Push : HTTPS\n(при ONESIGNAL_*)
+
+AppServer -[hidden]right-> DB
+DB -[hidden]right-> Storage
+
+@enduml

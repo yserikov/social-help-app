@@ -1,0 +1,61 @@
+@startuml activity_diagram
+title Диаграмма активности: основной сценарий использования мобильного приложения
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam DefaultFontName "DejaVu Sans"
+skinparam DefaultFontSize 13
+skinparam ArrowColor #333333
+skinparam ArrowThickness 1.2
+
+skinparam activity {
+    BackgroundColor #FAFAFA
+    BorderColor #555555
+    FontColor #1A1A1A
+    DiamondBackgroundColor #F2F2F2
+    DiamondBorderColor #555555
+    DiamondFontColor #1A1A1A
+    StartColor #2E7D32
+    EndColor #C62828
+}
+
+start
+
+:Запуск мобильного приложения;
+:Проверка авторизации пользователя;
+
+if (Пользователь авторизован?) then (да)
+else (нет)
+    :Ввод учётных данных;
+    :Аутентификация через API;
+endif
+
+:Загрузка профиля и интересов;
+:Открытие ленты событий;
+:Запрос событий через API;
+
+if (События получены?) then (да)
+    :Формирование персональных рекомендаций;
+    :Отображение ленты событий;
+else (нет)
+    :Отображение сообщения об ошибке;
+    stop
+endif
+
+:Выбор события пользователем;
+:Открытие карточки события;
+:Подача заявки на участие;
+
+if (Заявка принята организатором?) then (да)
+    :Открытие чата события
+    и обмен сообщениями;
+else (нет)
+    :Отображение статуса
+    ожидания / отказа;
+endif
+
+:Возврат в ленту событий;
+
+stop
+
+@enduml

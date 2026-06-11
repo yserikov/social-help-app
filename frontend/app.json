@@ -3,10 +3,10 @@
     "name": "social-help-app",
     "slug": "social-help-app",
     "version": "1.0.0",
-    "newArchEnabled": true,
+    "scheme": "socialhelp",
+    "newArchEnabled": false,
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "scheme": "socialhelp",
     "userInterfaceStyle": "automatic",
     "jsEngine": "hermes",
     "entryPoint": "./index.js",
@@ -15,8 +15,8 @@
       [
         "expo-build-properties",
         {
-          "ios": { "newArchEnabled": true },
-          "android": { "newArchEnabled": true }
+          "ios": { "newArchEnabled": false },
+          "android": { "newArchEnabled": false }
         }
       ]
     ],

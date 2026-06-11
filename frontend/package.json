@@ -3,10 +3,14 @@
   "version": "1.0.0",
   "main": "node_modules/expo/AppEntry.js",
   "scripts": {
-    "start": "expo start",
-    "android": "expo run:android",
-    "ios": "expo run:ios",
-    "web": "node node_modules/expo/bin/cli start --web",
+    "start": "node node_modules/expo/bin/cli start --offline",
+    "start:go": "node node_modules/expo/bin/cli start --offline --clear",
+    "phone": "powershell -ExecutionPolicy Bypass -File scripts/start-for-phone.ps1",
+    "phone:web": "powershell -ExecutionPolicy Bypass -File scripts/start-for-phone.ps1 --web",
+    "start:tunnel": "node node_modules/expo/bin/cli start --tunnel --clear",
+    "android": "node node_modules/expo/bin/cli run:android",
+    "ios": "node node_modules/expo/bin/cli run:ios",
+    "web": "node node_modules/expo/bin/cli start --web --offline",
     "build": "expo export --platform web"
   },
   "dependencies": {

@@ -13,7 +13,7 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import Icon, { Icons } from '../components/Icons';
-import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import ScreenBackground from '../components/ScreenBackground';
 
 import { getFavorites, removeFavorite, API_URL } from '../api/api';

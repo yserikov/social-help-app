@@ -6,13 +6,15 @@ import {
   StyleSheet,
   Image,
   TouchableOpacity,
-  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
-import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
-import { API_URL } from '../api/api';
+import { API_URL, archiveMyEvent, unarchiveMyEvent } from '../api/api';
 import type { RootStackParamList } from '../App';
+import AppDialog from '../components/AppDialog';
+import RestoreEventButton from '../components/RestoreEventButton';
 import ScreenBackground from '../components/ScreenBackground';
 import { StackGlassHeader } from '../components/StackGlassHeader';
 import { useAppTheme, type AppTheme } from '../theme/AppThemeContext';
@@ -40,16 +42,18 @@ const joinApiUrl = (path: string) => {
 export default function MyEventDetailScreen() {
   const route = useRoute<RouteT>();
   const navigation = useNavigation<any>();
-  const item = route.params.item as EventItem;
+  const item = route.params?.item as EventItem | undefined;
+  const fromArchive = !!(route.params as { fromArchive?: boolean })?.fromArchive;
   const theme = useAppTheme();
   const styles = useReactMemo(() => createMyEventStyles(theme), [theme.themeId]);
 
   const eventImageUri = useReactMemo(() => {
-    if (!item.img_link) return 'https://via.placeholder.com/400x250';
+    if (!item?.img_link) return 'https://via.placeholder.com/400x250';
     return item.img_link.startsWith('http') ? item.img_link : joinApiUrl(item.img_link);
-  }, [item.img_link]);
+  }, [item?.img_link]);
 
   const dateStr = useReactMemo(() => {
+    if (!item?.date_time) return '';
     return new Date(item.date_time).toLocaleString('ru-RU', {
       day: 'numeric',
       month: 'long',
@@ -57,19 +61,115 @@ export default function MyEventDetailScreen() {
       hour: '2-digit',
       minute: '2-digit',
     });
-  }, [item.date_time]);
+  }, [item?.date_time]);
+
+  const [archiving, setArchiving] = React.useState(false);
+  const [dialog, setDialog] = React.useState<{
+    visible: boolean;
+    mode: 'confirm' | 'alert';
+    title: string;
+    message: string;
+    confirmLabel: string;
+    destructive?: boolean;
+    onConfirm?: () => void;
+  }>({ visible: false, mode: 'alert', title: '', message: '', confirmLabel: 'OK' });
+
+  const closeDialog = () => setDialog((d) => ({ ...d, visible: false }));
+
+  const showAlert = (title: string, message: string, onOk?: () => void) => {
+    setDialog({
+      visible: true,
+      mode: 'alert',
+      title,
+      message,
+      confirmLabel: 'OK',
+      onConfirm: () => {
+        closeDialog();
+        onOk?.();
+      },
+    });
+  };
+
+  if (!item?.id) {
+    return (
+      <ScreenBackground>
+        <View style={styles.pageShell}>
+          <StackGlassHeader title="Моё событие" />
+          <View style={[styles.fill, styles.centered]}>
+            <Text style={styles.errorText}>Событие не найдено</Text>
+            <TouchableOpacity style={[styles.actionButton, styles.mapButton]} onPress={() => navigation.goBack()}>
+              <Text style={styles.actionButtonText}>Назад</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </ScreenBackground>
+    );
+  }
 
   const onEdit = () => {
-    Alert.alert('Редактирование', 'Пока что заглушка 🙂');
+    navigation.navigate('EditEvent', { item });
+  };
+
+  const runArchive = async () => {
+    try {
+      setArchiving(true);
+      await archiveMyEvent(item.id);
+      showAlert('Готово', 'Событие перенесено в архив', () => navigation.navigate('Announcements'));
+    } catch (e: any) {
+      const detail = e?.response?.data?.detail;
+      const msg = typeof detail === 'string' ? detail : 'Не удалось архивировать';
+      showAlert('Ошибка', msg);
+    } finally {
+      setArchiving(false);
+    }
+  };
+
+  const runUnarchive = async () => {
+    try {
+      setArchiving(true);
+      await unarchiveMyEvent(item.id);
+      showAlert('Готово', 'Событие восстановлено', () => navigation.navigate('Announcements'));
+    } catch (e: any) {
+      const detail = e?.response?.data?.detail;
+      const msg = typeof detail === 'string' ? detail : 'Не удалось восстановить';
+      showAlert('Ошибка', msg);
+    } finally {
+      setArchiving(false);
+    }
   };
 
   const onArchive = () => {
-    Alert.alert('Архив', 'Пока что заглушка 🙂');
+    if (fromArchive) {
+      setDialog({
+        visible: true,
+        mode: 'confirm',
+        title: 'Восстановить',
+        message: 'Вернуть событие в активные объявления?',
+        confirmLabel: 'Восстановить',
+        onConfirm: () => {
+          closeDialog();
+          void runUnarchive();
+        },
+      });
+      return;
+    }
+    setDialog({
+      visible: true,
+      mode: 'confirm',
+      title: 'В архив',
+      message: 'Событие скроется из общей ленты. Перенести в архив?',
+      confirmLabel: 'В архив',
+      destructive: true,
+      onConfirm: () => {
+        closeDialog();
+        void runArchive();
+      },
+    });
   };
 
   const onShowOnMap = () => {
     if (!item.coordinates) {
-      Alert.alert('Координаты отсутствуют', 'Невозможно показать это событие на карте.');
+      showAlert('Координаты отсутствуют', 'Невозможно показать это событие на карте.');
       return;
     }
     navigation.navigate('Map', {
@@ -132,13 +232,42 @@ export default function MyEventDetailScreen() {
               <Text style={styles.actionButtonText}>Редактировать</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={[styles.actionButton, styles.archiveButton]} onPress={onArchive} activeOpacity={0.85}>
-              <Text style={styles.actionButtonText}>В архив</Text>
-            </TouchableOpacity>
+            {fromArchive ? (
+              <RestoreEventButton
+                onPress={onArchive}
+                loading={archiving}
+                style={styles.halfButton}
+              />
+            ) : (
+              <TouchableOpacity
+                style={[styles.actionButton, styles.archiveButton, archiving && { opacity: 0.6 }]}
+                onPress={onArchive}
+                disabled={archiving}
+                activeOpacity={0.85}
+              >
+                {archiving ? (
+                  <ActivityIndicator color={theme.colors.textOnAccent} size="small" />
+                ) : (
+                  <Text style={styles.actionButtonText}>В архив</Text>
+                )}
+              </TouchableOpacity>
+            )}
           </View>
         </View>
       </ScrollView>
       </View>
+
+      <AppDialog
+        visible={dialog.visible}
+        mode={dialog.mode}
+        title={dialog.title}
+        message={dialog.message}
+        confirmLabel={dialog.confirmLabel}
+        destructive={dialog.destructive}
+        loading={archiving && dialog.mode === 'confirm'}
+        onConfirm={() => dialog.onConfirm?.()}
+        onCancel={closeDialog}
+      />
     </ScreenBackground>
   );
 }
@@ -146,6 +275,9 @@ export default function MyEventDetailScreen() {
 function createMyEventStyles({ colors, radii, shadows }: AppTheme) {
   return StyleSheet.create({
   pageShell: { flex: 1, minHeight: 0 },
+  fill: { flex: 1, minHeight: 0 },
+  centered: { justifyContent: 'center', alignItems: 'center', padding: 24 },
+  errorText: { color: colors.textSecondary, textAlign: 'center', marginBottom: 16 },
   scroll: { flex: 1, minHeight: 0, backgroundColor: 'transparent' },
   content: { flexGrow: 1, paddingBottom: 180 },
 
@@ -187,7 +319,15 @@ function createMyEventStyles({ colors, radii, shadows }: AppTheme) {
 
   buttonsContainer: { paddingHorizontal: 14, marginTop: 14, gap: 12 },
 
-  actionButton: { paddingVertical: 14, borderRadius: radii.buttonLarge, alignItems: 'center', flex: 1 },
+  actionButton: {
+    minHeight: 48,
+    paddingVertical: 14,
+    borderRadius: radii.buttonLarge,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flex: 1,
+  },
+  halfButton: { flex: 1 },
   actionButtonText: { color: colors.textOnAccent, fontSize: 16, fontWeight: '700' },
 
   mapButton: { backgroundColor: colors.accentDeep, ...shadows.soft },

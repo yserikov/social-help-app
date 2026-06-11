@@ -14,11 +14,10 @@ import {
   Platform,
   useWindowDimensions,
 } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TAB_BAR_BOTTOM } from './constants/layout';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createStackNavigator, CardStyleInterpolators } from '@react-navigation/stack';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-
 import Icon, { Icons } from './components/Icons';
 
 import LoginScreen from './screens/LoginScreen';
@@ -39,7 +38,8 @@ import CreateEventScreen from './screens/CreateEventScreen';
 import ApplicationsScreen from './screens/ApplicationsScreen';
 import CreatorEventsScreen from './screens/CreatorEventsScreen';
 import SettingsScreen from './screens/SettingsScreen';
-import { getProfile, logoutUser } from './api/api';
+import ArchivedEventsScreen from './screens/ArchivedEventsScreen';
+import { getAuthToken, getProfile, logoutUser } from './api/api';
 import LiquidGlass from './components/LiquidGlass';
 import { AppThemeProvider, useAppTheme } from './theme/AppThemeContext';
 
@@ -60,9 +60,10 @@ export type RootStackParamList = {
   ChatInfo: { chatId: number; eventName: string; members?: any[] };
   Notifications: undefined;
 
-  MyEventDetail: { item: any };
+  MyEventDetail: { item: any; fromArchive?: boolean };
   EditEvent: { item: any };
   CreateEvent: undefined;
+  ArchivedEvents: undefined;
   Applications: undefined;
   Settings: undefined;
 
@@ -128,6 +129,7 @@ const ROUTE_TO_TAB: Partial<Record<keyof RootStackParamList, keyof RootStackPara
   CreateEvent: 'Announcements',
   MyEventDetail: 'Announcements',
   EditEvent: 'Announcements',
+  ArchivedEvents: 'Announcements',
   Applications: 'Profile',
   Settings: 'Profile',
   CreatorEvents: 'Events',
@@ -144,7 +146,7 @@ const BottomTabBar = ({
   webFrameWidth?: number;
 }) => {
   const { colors } = useAppTheme();
-  const insets = useSafeAreaInsets();
+  const { bottom: safeBottom } = useSafeAreaInsets();
   const activeRoute = currentRoute || 'Events';
   const activeIndex = Math.max(0, tabs.findIndex((tab) => tab.route === activeRoute));
   const [tabBarWidth, setTabBarWidth] = useState(0);
@@ -175,7 +177,7 @@ const BottomTabBar = ({
     <View
       style={[
         styles.tabBarContainer,
-        { bottom: Math.max(12, insets.bottom + 6) },
+        { bottom: TAB_BAR_BOTTOM + safeBottom },
         Platform.OS === 'web' && styles.tabBarContainerWeb,
         Platform.OS === 'web' &&
           webFrameWidth && {
@@ -411,12 +413,22 @@ function ThemedMainApp({ isAuthenticated }: { isAuthenticated: boolean }) {
           <Stack.Screen
             name="EditEvent"
             component={EditEventScreen}
-            options={{ headerShown: false }}
+            options={{
+              headerShown: false,
+              gestureEnabled: true,
+              ...(Platform.OS === 'web' ? { cardStyle: { flex: 1, minHeight: 0 } } : {}),
+            }}
           />
 
           <Stack.Screen
             name="CreateEvent"
             component={CreateEventScreen}
+            options={{ headerShown: false }}
+          />
+
+          <Stack.Screen
+            name="ArchivedEvents"
+            component={ArchivedEventsScreen}
             options={{ headerShown: false }}
           />
 
@@ -449,31 +461,46 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+
+    const finish = () => {
+      if (!cancelled) setBootstrapping(false);
+    };
+
     (async () => {
       try {
-        const token = await AsyncStorage.getItem('token');
+        const token = await getAuthToken();
         if (!token) {
           setIsAuthenticated(false);
           return;
         }
 
-        await getProfile();
-        setIsAuthenticated(true);
-      } catch (error) {
+        await Promise.race([
+          getProfile(),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('Проверка сессии: таймаут. Запустите backend на :8000')), 12000),
+          ),
+        ]);
+        if (!cancelled) setIsAuthenticated(true);
+      } catch {
         await logoutUser();
-        setIsAuthenticated(false);
+        if (!cancelled) setIsAuthenticated(false);
       } finally {
-        setBootstrapping(false);
+        finish();
       }
     })();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (
-    <AppThemeProvider>
-      <SafeAreaProvider>
+    <SafeAreaProvider>
+      <AppThemeProvider>
         {bootstrapping ? <ThemedBootView /> : <ThemedMainApp isAuthenticated={isAuthenticated} />}
-      </SafeAreaProvider>
-    </AppThemeProvider>
+      </AppThemeProvider>
+    </SafeAreaProvider>
   );
 }
 
@@ -513,7 +540,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: 12,
     zIndex: 100,
     elevation: 20,
     backgroundColor: 'transparent',

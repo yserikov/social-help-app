@@ -89,7 +89,7 @@ if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run(
-        "main:app",  # ← Укажи module:app для лучшей совместимости
+        "main:app", 
         host="0.0.0.0",
         port=8000,
         reload=True,  # Авто-перезагрузка в dev

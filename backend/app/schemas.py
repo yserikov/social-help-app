@@ -41,8 +41,7 @@ class EventBase(BaseModel):
     img_link: Optional[str]
     is_allowed_payment: bool
     coordinates: str
-    address: Optional[str]  # ← Добавьте
-
+    address: Optional[str]  
     max_participants: Optional[int] = None
 
 

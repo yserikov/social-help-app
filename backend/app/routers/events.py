@@ -24,6 +24,25 @@ ONESIGNAL_REST_KEY = os.getenv("ONESIGNAL_REST_KEY")
 get_db = database.get_db
 
 
+@router.get("/archived/me-ids", tags=["events"])
+def my_archived_event_ids(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return {"event_ids": crud.get_archived_event_ids(db, current_user.id)}
+
+
+@router.get("/archived/me", response_model=schemas.EventsList, tags=["events"])
+def my_archived_events(
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    events, total = crud.get_my_archived_events(db, current_user.id, offset=offset, limit=limit)
+    return {"events": events, "total": total}
+
+
 @router.get("/recommended", response_model=schemas.EventsList, tags=["events"])
 def get_recommended_events(
     limit: int = Query(20, ge=1, le=100),
@@ -209,6 +228,34 @@ def delete_favorite(
     removed = crud.remove_favorite(db, current_user.id, event_id)
     if not removed:
         raise HTTPException(status_code=404, detail="Favorite not found")
+
+
+@router.post("/{event_id}/archive", response_model=schemas.EventResponse, tags=["events"])
+def archive_event_route(
+    event_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ev, status = crud.archive_event(db, event_id=event_id, user_id=current_user.id)
+    if status == "not_found":
+        raise HTTPException(status_code=404, detail="Event not found")
+    if status == "forbidden":
+        raise HTTPException(status_code=403, detail="Not authorized to archive this event")
+    return ev
+
+
+@router.delete("/{event_id}/archive", response_model=schemas.EventResponse, tags=["events"])
+def unarchive_event_route(
+    event_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ev, status = crud.unarchive_event(db, event_id=event_id, user_id=current_user.id)
+    if status == "not_found":
+        raise HTTPException(status_code=404, detail="Event not found")
+    if status == "forbidden":
+        raise HTTPException(status_code=403, detail="Not authorized to unarchive this event")
+    return ev
 
 
 @router.put("/{event_id}/", response_model=schemas.EventResponse, tags=["events"])

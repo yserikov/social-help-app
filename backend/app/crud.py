@@ -255,6 +255,24 @@ def get_archived_event_ids(db: Session, user_id: int) -> list[int]:
     return [int(r[0]) for r in rows]
 
 
+def get_my_archived_events(db: Session, user_id: int, offset: int = 0, limit: int = 50):
+    query = (
+        db.query(models.Event)
+        .join(models.ArchivedEvent, models.ArchivedEvent.event_id == models.Event.id)
+        .filter(models.ArchivedEvent.creator_id == user_id)
+    )
+    total = query.count()
+    events = (
+        query.order_by(models.Event.date_time.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+    for ev in events:
+        ev.interest_ids = [ei.interest_id for ei in (ev.event_interests or [])]
+    return events, total
+
+
 def get_event_by_id(db: Session, event_id: int):
     ev = db.query(models.Event).filter(models.Event.id == event_id).first()
     if not ev:
@@ -446,26 +464,36 @@ def update_event(db: Session, event_id: int, event_in: schemas.EventCreate):
     if not ev:
         return None
 
-    # Получаем данные для обновления
-    update_data = event_in.dict(exclude_unset=True)
+    if hasattr(event_in, "model_dump"):
+        update_data = event_in.model_dump()
+    else:
+        update_data = event_in.dict()
 
-    # Если координаты изменились и есть новые координаты, пересчитываем адрес
-    if 'coordinates' in update_data and update_data['coordinates']:
+    interest_ids = update_data.pop("interest_ids", None)
+
+    coords = update_data.get("coordinates")
+    address = update_data.get("address")
+    if coords and not address:
         from app.utils.geocoding import get_address_from_coordinates
         try:
-            new_address = get_address_from_coordinates(update_data['coordinates'])
+            new_address = get_address_from_coordinates(coords)
             if new_address:
-                update_data['address'] = new_address
+                update_data["address"] = new_address
         except Exception as e:
             print(f"Ошибка пересчета адреса при обновлении: {e}")
 
-    # Применяем обновления
     for field, value in update_data.items():
         setattr(ev, field, value)
 
+    if interest_ids is not None:
+        db.query(EventInterest).filter(EventInterest.event_id == event_id).delete()
+        if interest_ids:
+            db.add_all(
+                [EventInterest(event_id=event_id, interest_id=int(i)) for i in interest_ids]
+            )
+
     db.commit()
-    db.refresh(ev)
-    return ev
+    return get_event_by_id(db, event_id)
 
 
 def create_join_request(db: Session, event_id: int, requester_id: int):

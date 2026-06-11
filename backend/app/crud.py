@@ -11,7 +11,7 @@ from passlib.context import CryptContext
 
 from app.models import UserInterest, EventInterest
 
-pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")  # Глобальный контекст
+pwd_context = CryptContext(schemes=["pbkdf2_sha256", "bcrypt"], deprecated="auto")
 
 ACTION_BOOST = {
     "favorite": 0.5,
@@ -955,7 +955,27 @@ def cf_user_based_scores(db: Session, user_id: int, top_sim_users: int = 30) -> 
                 continue
             scores[eid] += sim * w  # классика user-based CF
 
-    return dict(scores)
+    if not scores:
+        return {}
+
+    # Те же ограничения, что у контентной части: только будущие события,
+    # не свои и без уже откликнутых — иначе CF тянет прошедшие мероприятия.
+    now = datetime.now(timezone.utc)
+    responded_subq = (
+        db.query(models.RespondedEvent.event_id)
+        .filter(models.RespondedEvent.user_id == user_id)
+        .subquery()
+    )
+    valid_rows = (
+        db.query(models.Event.id)
+        .filter(models.Event.id.in_(list(scores.keys())))
+        .filter(models.Event.date_time >= now)
+        .filter(models.Event.creator_id != user_id)
+        .filter(~models.Event.id.in_(responded_subq))
+        .all()
+    )
+    valid_ids = {int(r[0]) for r in valid_rows}
+    return {eid: s for eid, s in scores.items() if eid in valid_ids}
 
 
 def content_cosine_scores(db: Session, user_id: int) -> dict[int, float]:

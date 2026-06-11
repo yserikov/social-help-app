@@ -365,7 +365,7 @@ function createAnnouncementsStyles(theme: AppTheme) {
   // Список (нижний отступ: плавающая кнопка «Создать» + таб-бар)
   list: {
     paddingHorizontal: 12,
-    paddingBottom: 220,
+    paddingBottom: 170,
   },
   listEmpty: {
     flexGrow: 1,
@@ -467,7 +467,7 @@ function createAnnouncementsStyles(theme: AppTheme) {
   // Кнопка создания
   createButton: {
     position: 'absolute',
-    bottom: 104,
+    bottom: 92,
     left: 16,
     right: 16,
     backgroundColor: colors.cardGlassMid,

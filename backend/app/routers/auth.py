@@ -20,9 +20,8 @@ REFRESH_TOKEN_EXPIRE_DAYS = 7
 
 print("AUTH MODULE SECRET_KEY:", SECRET_KEY)
 
-# Контекст для хэширования паролей.
-# bcrypt в этом окружении конфликтует с passlib, поэтому используем pbkdf2_sha256.
-pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
+# pbkdf2_sha256 — текущий алгоритм; bcrypt — для старых записей после миграции БД.
+pwd_context = CryptContext(schemes=["pbkdf2_sha256", "bcrypt"], deprecated="auto")
 
 # OAuth2 схема для токенов (только Bearer)
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token", auto_error=False)
@@ -91,7 +90,7 @@ def get_current_user(
 def login(form_data: schemas.LoginForm, db: Session = Depends(database.get_db)):
     print("\n[LOGIN] ATTEMPT:", form_data.email)
 
-    user = crud.get_user_by_email(db, form_data.email)
+    user = crud.get_user_by_email_or_username(db, form_data.email)
     if not user:
         raise HTTPException(status_code=400, detail="Incorrect email or password")
 

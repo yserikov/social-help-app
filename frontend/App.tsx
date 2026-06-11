@@ -17,6 +17,7 @@ import {
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createStackNavigator, CardStyleInterpolators } from '@react-navigation/stack';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Icon, { Icons } from './components/Icons';
 
@@ -143,6 +144,7 @@ const BottomTabBar = ({
   webFrameWidth?: number;
 }) => {
   const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const activeRoute = currentRoute || 'Events';
   const activeIndex = Math.max(0, tabs.findIndex((tab) => tab.route === activeRoute));
   const [tabBarWidth, setTabBarWidth] = useState(0);
@@ -173,6 +175,7 @@ const BottomTabBar = ({
     <View
       style={[
         styles.tabBarContainer,
+        { bottom: Math.max(12, insets.bottom + 6) },
         Platform.OS === 'web' && styles.tabBarContainerWeb,
         Platform.OS === 'web' &&
           webFrameWidth && {
@@ -262,10 +265,16 @@ function ThemedMainApp({ isAuthenticated }: { isAuthenticated: boolean }) {
     if (Platform.OS !== 'web') return;
     const body = globalThis.document?.body;
     const html = globalThis.document?.documentElement;
+    const viewport = globalThis.document?.querySelector?.('meta[name="viewport"]') as
+      | HTMLMetaElement
+      | undefined;
     if (!body || !html) return;
     body.style.margin = '0';
     body.style.backgroundColor = colors.background;
     html.style.backgroundColor = colors.background;
+    if (viewport) {
+      viewport.content = 'width=device-width, initial-scale=1, viewport-fit=cover';
+    }
   }, [colors.background]);
 
   return (
@@ -461,7 +470,9 @@ export default function App() {
 
   return (
     <AppThemeProvider>
-      {bootstrapping ? <ThemedBootView /> : <ThemedMainApp isAuthenticated={isAuthenticated} />}
+      <SafeAreaProvider>
+        {bootstrapping ? <ThemedBootView /> : <ThemedMainApp isAuthenticated={isAuthenticated} />}
+      </SafeAreaProvider>
     </AppThemeProvider>
   );
 }
@@ -476,8 +487,8 @@ const styles = StyleSheet.create({
    * minHeight: 0 — иначе flex-цепочка не сжимается и FlatList внутри не получает скролл.
    */
   containerWeb: {
-    height: '100vh',
-    maxHeight: '100vh',
+    height: '100dvh',
+    maxHeight: '100dvh',
     minHeight: 0,
     overflow: 'hidden',
   },

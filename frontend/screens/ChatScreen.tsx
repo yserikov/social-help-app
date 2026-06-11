@@ -1,7 +1,6 @@
 // ChatScreen.tsx
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  SafeAreaView,
   StyleSheet,
   View,
   Text,
@@ -201,7 +200,7 @@ const ChatScreen = () => {
 
   if (!isChatOpened) {
     return (
-      <SafeAreaView style={styles.safe}>
+      <View style={styles.safe}>
         <ScreenBackground>
           <View style={styles.shell}>
         <View style={styles.header}>
@@ -232,12 +231,12 @@ const ChatScreen = () => {
         )}
           </View>
         </ScreenBackground>
-      </SafeAreaView>
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <View style={styles.safe}>
       <ScreenBackground>
         <View style={styles.shell}>
       <View style={styles.chatHeader}>
@@ -298,7 +297,7 @@ const ChatScreen = () => {
       </KeyboardAvoidingView>
         </View>
       </ScreenBackground>
-    </SafeAreaView>
+    </View>
   );
 };
 
@@ -506,7 +505,7 @@ function createChatStyles(theme: AppTheme) {
   inputContainer: {
     marginHorizontal: 14,
     marginTop: 6,
-    marginBottom: 88,
+    marginBottom: 98,
     backgroundColor: colors.cardGlass,
     borderWidth: 1,
     borderColor: colors.borderGlass,

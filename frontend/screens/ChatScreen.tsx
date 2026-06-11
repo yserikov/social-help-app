@@ -19,6 +19,7 @@ import ScreenBackground from '../components/ScreenBackground';
 import { getChats, getChatMessages, sendMessageToChat, getProfile } from '../api/api';
 import { useAppTheme, type AppTheme } from '../theme/AppThemeContext';
 import { useNavigation } from '@react-navigation/native';
+import { useTabBarLayout } from '../constants/layout';
 
 type Chat = {
   id: number;
@@ -53,7 +54,11 @@ type Message = {
 const ChatScreen = () => {
   const navigation = useNavigation<any>();
   const theme = useAppTheme();
-  const styles = useMemo(() => createChatStyles(theme), [theme.themeId]);
+  const tabLayout = useTabBarLayout();
+  const styles = useMemo(
+    () => createChatStyles(theme, tabLayout),
+    [theme.themeId, tabLayout.composerBottom, tabLayout.listPadAboveTabBar],
+  );
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
   const [chats, setChats] = useState<Chat[]>([]);
   const [chatsLoading, setChatsLoading] = useState<boolean>(true);
@@ -304,8 +309,13 @@ const ChatScreen = () => {
 
 export default ChatScreen;
 
-function createChatStyles(theme: AppTheme) {
+function createChatStyles(
+  theme: AppTheme,
+  tabLayout: { composerBottom: number; listPadAboveTabBar: number },
+) {
   const { colors } = theme;
+  const { composerBottom, listPadAboveTabBar } = tabLayout;
+  const messagesBottomPad = composerBottom + 72;
   return StyleSheet.create({
   safe: {
     flex: 1,
@@ -438,14 +448,14 @@ function createChatStyles(theme: AppTheme) {
   },
   /** Список чатов: отступ снизу под таб-бар */
   chatDirectoryListContent: {
-    paddingBottom: 110,
+    paddingBottom: listPadAboveTabBar,
     flexGrow: 1,
   },
   /** inverted — paddingTop даёт зазор у нижнего края (над полем ввода и таб-баром) */
   messagesList: {
     paddingHorizontal: 8,
     paddingBottom: 12,
-    paddingTop: 128,
+    paddingTop: messagesBottomPad,
   },
 
   // Сообщения
@@ -506,7 +516,9 @@ function createChatStyles(theme: AppTheme) {
   inputContainer: {
     marginHorizontal: 14,
     marginTop: 6,
-    marginBottom: 88,
+    marginBottom: composerBottom,
+    zIndex: 110,
+    elevation: 12,
     backgroundColor: colors.cardGlass,
     borderWidth: 1,
     borderColor: colors.borderGlass,

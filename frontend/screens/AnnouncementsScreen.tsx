@@ -11,12 +11,13 @@ import {
   Image,
   RefreshControl,
 } from 'react-native';
-import { useNavigation, NavigationProp } from '@react-navigation/native';
+import { useNavigation, NavigationProp, useFocusEffect } from '@react-navigation/native';
 
 import Icon, { Icons } from '../components/Icons';
 import ScreenBackground from '../components/ScreenBackground';
 import { API_URL, getEvents, getProfile } from '../api/api';
 import { useAppTheme, type AppTheme } from '../theme/AppThemeContext';
+import { useTabBarLayout } from '../constants/layout';
 
 type EventItem = {
   id: number;
@@ -46,7 +47,8 @@ const imageUrl = (img_link?: string) => {
 export default function AnnouncementsScreen() {
   const navigation = useNavigation<NavigationProp<any>>();
   const theme = useAppTheme();
-  const styles = useMemo(() => createAnnouncementsStyles(theme), [theme]);
+  const { fabBottom } = useTabBarLayout();
+  const styles = useMemo(() => createAnnouncementsStyles(theme, fabBottom), [theme, fabBottom]);
 
   const [me, setMe] = useState<Me | null>(null);
   const [events, setEvents] = useState<EventItem[]>([]);
@@ -127,9 +129,22 @@ export default function AnnouncementsScreen() {
     }
   }, [loadMe, loadAllEvents]);
 
+  const isFirstFocus = React.useRef(true);
+
   useEffect(() => {
     load();
   }, [load]);
+
+  // Обновить список при возврате (например, после архива), без бесконечного цикла load()
+  useFocusEffect(
+    useCallback(() => {
+      if (isFirstFocus.current) {
+        isFirstFocus.current = false;
+        return;
+      }
+      void load();
+    }, [load]),
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -218,7 +233,15 @@ export default function AnnouncementsScreen() {
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Мои события</Text>
         <View style={styles.headerActions}>
-          {me && <Text style={styles.headerSubtitle}>@{me.username}</Text>}
+          <TouchableOpacity
+            style={styles.archiveHeaderBtn}
+            onPress={() => navigation.navigate('ArchivedEvents')}
+            activeOpacity={0.85}
+            accessibilityLabel="Архив событий"
+          >
+            <Icon type={Icons.Feather} name="archive" color={theme.colors.accentDeep} size={22} />
+          </TouchableOpacity>
+          {me ? <Text style={styles.headerSubtitle}>@{me.username}</Text> : null}
         </View>
       </View>
 
@@ -277,12 +300,7 @@ export default function AnnouncementsScreen() {
         }
       />
 
-      {/* Кнопка создания */}
-      <TouchableOpacity 
-        style={styles.createButton} 
-        onPress={onCreatePress} 
-        activeOpacity={0.85}
-      >
+      <TouchableOpacity style={styles.createButton} onPress={onCreatePress} activeOpacity={0.85}>
         <Icon type={Icons.Feather} name="plus" color={theme.colors.accentDeep} size={24} />
         <Text style={styles.createButtonText}>Создать событие</Text>
       </TouchableOpacity>
@@ -291,8 +309,9 @@ export default function AnnouncementsScreen() {
   );
 }
 
-function createAnnouncementsStyles(theme: AppTheme) {
+function createAnnouncementsStyles(theme: AppTheme, fabBottom: number) {
   const { colors } = theme;
+  const listBottomPad = fabBottom + 56;
   return StyleSheet.create({
   shell: {
     flex: 1,
@@ -306,8 +325,8 @@ function createAnnouncementsStyles(theme: AppTheme) {
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 6,
+    paddingTop: 20,
+    paddingBottom: 16,
   },
   headerTitle: {
     fontSize: 25,
@@ -317,6 +336,17 @@ function createAnnouncementsStyles(theme: AppTheme) {
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
+  },
+  archiveHeaderBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.cardGlass,
+    borderWidth: 1,
+    borderColor: colors.borderGlass,
   },
   headerSubtitle: {
     fontSize: 13,
@@ -328,10 +358,11 @@ function createAnnouncementsStyles(theme: AppTheme) {
 
   // Поиск
   searchContainer: {
-    marginTop: 10,
+    marginTop: 4,
+    marginBottom: 16,
     marginHorizontal: 14,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderRadius: 20,
     backgroundColor: colors.cardGlassSearch,
     borderWidth: 1,
@@ -365,7 +396,8 @@ function createAnnouncementsStyles(theme: AppTheme) {
   // Список (нижний отступ: плавающая кнопка «Создать» + таб-бар)
   list: {
     paddingHorizontal: 12,
-    paddingBottom: 220,
+    paddingTop: 8,
+    paddingBottom: listBottomPad,
   },
   listEmpty: {
     flexGrow: 1,
@@ -464,10 +496,9 @@ function createAnnouncementsStyles(theme: AppTheme) {
     lineHeight: 22,
   },
 
-  // Кнопка создания
   createButton: {
     position: 'absolute',
-    bottom: 104,
+    bottom: fabBottom,
     left: 16,
     right: 16,
     backgroundColor: colors.cardGlassMid,
@@ -475,6 +506,7 @@ function createAnnouncementsStyles(theme: AppTheme) {
     borderWidth: 1,
     borderColor: colors.borderGlass,
     paddingVertical: 16,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -482,7 +514,8 @@ function createAnnouncementsStyles(theme: AppTheme) {
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.08,
     shadowRadius: 18,
-    elevation: 3,
+    elevation: 12,
+    zIndex: 110,
   },
   createButtonText: {
     color: colors.accentDeep,

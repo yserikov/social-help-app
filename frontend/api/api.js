@@ -1,9 +1,43 @@
 import axios from "axios";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
+import Constants from "expo-constants";
 
-const FALLBACK_API_URL = Platform.OS === "web" ? "http://localhost:8000/" : "http://10.0.2.2:8000/";
-export const API_URL = process.env.EXPO_PUBLIC_API_URL || FALLBACK_API_URL;
+/** URL backend: web → localhost; телефон → .env / хост Metro / эмулятор. */
+function resolveApiUrl() {
+  if (Platform.OS === "web") {
+    return process.env.EXPO_PUBLIC_WEB_API_URL || "http://localhost:8000/";
+  }
+  if (process.env.EXPO_PUBLIC_API_URL) {
+    return process.env.EXPO_PUBLIC_API_URL;
+  }
+
+  const debuggerHost =
+    Constants.expoConfig?.hostUri ??
+    Constants.expoGoConfig?.debuggerHost ??
+    Constants.manifest2?.extra?.expoClient?.hostUri ??
+    Constants.manifest?.debuggerHost;
+
+  if (debuggerHost) {
+    let host = String(debuggerHost).split(":")[0];
+    // Metro иногда берёт Radmin VPN (26.x) — телефон в Wi-Fi до него не достучится
+    if (/^26\./.test(host)) {
+      host = process.env.REACT_NATIVE_PACKAGER_HOSTNAME || host;
+    }
+    if (host && !/^26\./.test(host)) {
+      return `http://${host}:8000/`;
+    }
+  }
+
+  if (Platform.OS === "android") {
+    return "http://10.0.2.2:8000/";
+  }
+  return "http://localhost:8000/";
+}
+
+export const API_URL = resolveApiUrl();
+
+axios.defaults.timeout = 12000;
 
 // helper: полный url
 const apiUrl = (path) => {
@@ -37,6 +71,9 @@ const removeStoredValues = async (keys) => {
   await AsyncStorage.multiRemove(keys);
 };
 
+/** Единая точка чтения токена (web: localStorage, native: AsyncStorage). */
+export const getAuthToken = () => getStoredValue("token");
+
 /**
  * REQUEST interceptor — всегда подставляет актуальный access_token из AsyncStorage.
  * Это полезно для большинства запросов.
@@ -56,6 +93,11 @@ const resolveQueue = (newToken) => {
   refreshQueue = [];
 };
 
+const rejectQueue = () => {
+  refreshQueue.forEach((cb) => cb(null));
+  refreshQueue = [];
+};
+
 /**
  * RESPONSE interceptor — auto refresh на 401 + повтор запроса.
  */
@@ -72,8 +114,12 @@ axios.interceptors.response.use(
 
     // если refresh уже идёт — ждём
     if (isRefreshing) {
-      return new Promise((resolve) => {
+      return new Promise((resolve, reject) => {
         refreshQueue.push((token) => {
+          if (!token) {
+            reject(error);
+            return;
+          }
           originalRequest.headers = { ...(originalRequest.headers || {}), Authorization: `Bearer ${token}` };
           resolve(axios(originalRequest));
         });
@@ -111,6 +157,7 @@ axios.interceptors.response.use(
       return axios(originalRequest);
     } catch (refreshError) {
       await logoutUser();
+      rejectQueue();
       return Promise.reject(refreshError);
     } finally {
       isRefreshing = false;
@@ -360,6 +407,13 @@ export const getEventById = async (eventId) => {
 export const getMyArchivedEventIds = async () => {
   const { data } = await axios.get(apiUrl("/events/archived/me-ids"));
   return Array.isArray(data?.event_ids) ? data.event_ids : [];
+};
+
+export const getMyArchivedEvents = async ({ offset = 0, limit = 50 } = {}) => {
+  const { data } = await axios.get(apiUrl("/events/archived/me"), {
+    params: { offset, limit },
+  });
+  return data;
 };
 
 export const archiveMyEvent = async (eventId) => {

@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import Icon, { Icons } from '../components/Icons';
 import ScreenBackground from '../components/ScreenBackground';
-import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';

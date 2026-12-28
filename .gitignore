@@ -6,11 +6,17 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 
-# Local test artifacts
-backend/tests/test_api.db
+# Local environment files
+.env
+.env.*
+!.env.example
 
-# Frontend tooling / generated
-frontend/.expo/
+# Expo and Node.js
+node_modules/
+.expo/
+/apps/mobile/dist/
 
-# Uploads (local runtime)
-backend/static/chat_uploads/
+# Local API artifacts
+/apps/api/tests/test_api.db
+/apps/api/static/chat_uploads/
+/.dev/
